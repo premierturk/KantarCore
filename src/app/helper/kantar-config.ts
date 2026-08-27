@@ -16,6 +16,7 @@ export class KantarConfig {
     serviceUrl: string;
     isPrinterOn: boolean;
     barkodOkuyucu: boolean;
+    serbestDokum: boolean;
     printerName: string;
     kantar: boolean;
     kantarMarka: string;

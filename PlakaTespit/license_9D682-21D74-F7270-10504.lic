@@ -1,0 +1,10 @@
+{
+  "payload": {
+    "product": "PlakaTespit",
+    "customer": "Musteri - 9D682-21D74-F7270-10504",
+    "issued": "2026-08-25",
+    "expires": null,
+    "machine_id": "9D682-21D74-F7270-10504"
+  },
+  "sig": "ZJyq7a0myaqtO+yOOU0Pv4LAIV80NuCBslDJuyBeEyeWV7yjhf2zkzHagc5jZH4BXrQSPAq9Yf4RCvuw28miAQ=="
+}

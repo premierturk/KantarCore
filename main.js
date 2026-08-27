@@ -67,6 +67,19 @@ function onReady() {
   mainWindow.setTitle("HYBS_Kantar v" + app.getVersion());
   mainWindow.maximize();
 
+  // Ana pencere kapatıldığında tüm gizli pencereleri de kapat
+  // Böylece window-all-closed event'i kesinlikle tetiklenir
+  mainWindow.on("closed", () => {
+    // Tüm açık BrowserWindow'ları bul ve kapat (workerWindow, ayarlar vb.)
+    const allWindows = BrowserWindow.getAllWindows();
+    allWindows.forEach((win) => {
+      if (!win.isDestroyed()) {
+        win.destroy();
+      }
+    });
+    mainWindow = null;
+  });
+
   Menu.setApplicationMenu(ayarlarMenu);
 
   new Shortcut("Ctrl+F12", (e) => mainWindow.webContents.openDevTools());
@@ -82,9 +95,9 @@ function onReady() {
 
   AntenTcp.createServer();
 
-  // if (AppConfig.pts) {
-  //   plakaTespitApp();
-  // }
+  if (AppConfig.pts) {
+    plakaTespitApp();
+  }
 
   if (AppConfig.reader || AppConfig.antenseriport) {
     readerApp();
@@ -104,7 +117,8 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on("second-instance", (event, commandLine, workingDirectory) => {
-    if (mainWindow) {
+    // mainWindow destroy edilmişse tekrar erişmeye çalışma
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
@@ -117,16 +131,18 @@ if (!gotTheLock) {
 app.on("window-all-closed", () => {
   try {
     execSync("taskkill /f /im ReaderAppSerialPort.exe");
+  } catch (e) {}
+  try {
     execSync("taskkill /f /im ReaderApp.exe");
   } catch (e) {}
-  app.exit(0);
+  // process.exit ile Node event loop zorla sonlandırılır.
+  // TCP server'lar ve seri port açık kalsa bile process kapanır.
+  process.exit(0);
 });
 
-app.on("will-quit", () => {
-  try {
-    execSync("taskkill /f /im ReaderAppSerialPort.exe");
-    execSync("taskkill /f /im ReaderApp.exe");
-  } catch (e) {}
+app.on("will-quit", (event) => {
+  // window-all-closed zaten temizliği yapıyor,
+  // burada sadece event'i kabul edip Electron'un kapanmasına izin veriyoruz.
 });
 
 app.on("activate", () => mainWindow ?? onReady());

@@ -1,0 +1,10 @@
+{
+  "payload": {
+    "product": "PlakaTespit",
+    "customer": "Musteri - 8AE28-48E30-7BE8D-14D56",
+    "issued": "2026-08-26",
+    "expires": null,
+    "machine_id": "8AE28-48E30-7BE8D-14D56"
+  },
+  "sig": "HEUv4dEc5JXLkRA0dwn6H9Y//qYET+I61DFsxNbqd4y1+u3tjO6VlbozAOmeOnLlmOyECCKE62pPZ46I9foaCw=="
+}

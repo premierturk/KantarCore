@@ -41,9 +41,10 @@ export class DashboardComponent implements OnInit {
   static componentInstance: any;
   private url: string = this.kantarConfig.serviceUrl;
   public ddPlaka: DropdownProps = new DropdownProps();
+  public ddUrunData: DropdownProps = new DropdownProps();
   public ddFirma: DropdownProps = new DropdownProps();
   public formData: any;
-  private emptyFormData: any = { FirmaAdi: null, Tonaj: 0, BelgeNo: '', Dara: 0, Aciklama: '' };
+  private emptyFormData: any = { FirmaAdi: null, Tonaj: 0, BelgeNo: '', Dara: 0, Aciklama: '', AtikCinsiId: null };
   public total: any = { "Tonaj": { "sum": 0 }, "Tutar": { "sum": 0 } };
   public basTar: Date;
   public bitTar: Date;
@@ -72,7 +73,8 @@ export class DashboardComponent implements OnInit {
 
 
   form = new FormGroup({
-    plakaNo: new FormControl('')
+    plakaNo: new FormControl(''),
+    atikCinsi: new FormControl('')
   });
 
 
@@ -111,8 +113,17 @@ export class DashboardComponent implements OnInit {
     this.initializeFormData();
 
     var now = new Date();
-    this.basTar = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    this.bitTar = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    this.basTar = new Date(Date.UTC(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(), 12, 0, 0
+    ));
+
+    this.bitTar = new Date(Date.UTC(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(), 12, 0, 0
+    ));
 
     this.afterInit();
 
@@ -121,56 +132,60 @@ export class DashboardComponent implements OnInit {
   async afterInit() {
     await this.BindForm();
     this.BindGrid();
-    onScan.attachTo(document, {
-      onScan: function (sScanned) {
-        console.log(sScanned)
-        if (sScanned.includes("B")) {
+    if (!this.kantarConfig.serbestDokum) {
+      onScan.attachTo(document, {
+        onScan: function (sScanned) {
+          console.log(sScanned)
+          if (sScanned.includes("B")) {
 
-          sScanned = sScanned.replaceAll("B", "").replace("*", "-");
+            sScanned = sScanned.replaceAll("B", "").replace("*", "-");
 
-          this.barcode = '';
-          const component = DashboardComponent.componentInstance;
-          component.belgeNoFromBarcode(sScanned);
+            this.barcode = '';
+            const component = DashboardComponent.componentInstance;
+            component.belgeNoFromBarcode(sScanned);
 
-          component.ref.detectChanges();
-        }
+            component.ref.detectChanges();
+          }
 
-      },
-      minLength: 1,
-      keyCodeMapper: function (oEvent) {
-        let decodedChar = onScan.decodeKeyEvent(oEvent);
+        },
+        minLength: 1,
+        keyCodeMapper: function (oEvent) {
+          let decodedChar = onScan.decodeKeyEvent(oEvent);
 
-        if (oEvent.code.includes('Digit')) {
-          decodedChar = decodedChar + "B"
-        }
+          if (oEvent.code.includes('Digit')) {
+            decodedChar = decodedChar + "B"
+          }
 
 
-        if (oEvent.keyCode === 56 && oEvent.shiftKey) {
-          return '*';
+          if (oEvent.keyCode === 56 && oEvent.shiftKey) {
+            return '*';
+          }
+          else if (oEvent.keyCode === 223 && !oEvent.shiftKey) {
+            return '*';
+          }
+          else if (oEvent.keyCode === 106) {
+            return '*';
+          }
+          else if (oEvent.keyCode === 189 && !oEvent.shiftKey) {
+            return '-';
+          }
+          else if (oEvent.keyCode === 109) {
+            return '-';
+          }
+          else if (oEvent.keyCode === 13 || oEvent.keyCode === 9) {
+            return 'Enter';
+          }
+          return decodedChar;
         }
-        else if (oEvent.keyCode === 223 && !oEvent.shiftKey) {
-          return '*';
-        }
-        else if (oEvent.keyCode === 106) {
-          return '*';
-        }
-        else if (oEvent.keyCode === 189 && !oEvent.shiftKey) {
-          return '-';
-        }
-        else if (oEvent.keyCode === 109) {
-          return '-';
-        }
-        else if (oEvent.keyCode === 13 || oEvent.keyCode === 9) {
-          return 'Enter';
-        }
-        return decodedChar;
-      }
-    });
+      });
+    }
 
   }
 
   ngOnDestroy() {
-    onScan.detachFrom(document);
+    if (!this.kantarConfig.serbestDokum) {
+      onScan.detachFrom(document);
+    }
     clearInterval(this.setinterval);
     clearInterval(this.speedTestInterval)
     // clearInterval(this.tcpInterval)
@@ -179,6 +194,9 @@ export class DashboardComponent implements OnInit {
 
   @HostListener('window:keydown', ['$event'])
   keyEvent(event: KeyboardEvent) {
+    if (this.kantarConfig.serbestDokum) {
+      return;
+    }
     const allowedCharactersRegex = /[0-9akf-]/i;
     if (event.key == 'Enter' && this.barkodElleGiris) {
       this.barcode = this.barcode.replace(/[^0-9akf-]/gi, '');
@@ -235,7 +253,7 @@ export class DashboardComponent implements OnInit {
       else {
         var kamuFisListesi = this.kamuFisListesi.filter(x => x.FisTeslimId == fisTeslimId.split('-')[1])[0];
         if (kamuFisListesi != undefined && kamuFisListesi != null) {
-          this.ddPlaka.f_list = this.ddPlaka.list.filter(x => kamuFisListesi.Araclar.some(a => a.AracId == x.AracId))
+          this.ddPlaka.f_list = this.ddPlaka.list.filter(x => kamuFisListesi.Araclar.some(a => a == x.AracId))
           this.belgeInterval();
           this.formData.FirmaAdi = this.ddFirma.f_list.filter(x => x.FirmaId == kamuFisListesi.FirmaId)[0].FirmaAdi;
 
@@ -533,16 +551,21 @@ export class DashboardComponent implements OnInit {
 
     if (arac != undefined && arac != null) {
       var aracEkliMi = this.ddPlaka.f_list.filter(x => x.AracId == arac.AracId)[0];
-      if (aracEkliMi == null || aracEkliMi == undefined) {
-        if (this.user.ilid === 57) {
+      if (this.kantarConfig.serbestDokum) {
+        if (aracEkliMi == null || aracEkliMi == undefined) {
           this.ddPlaka.f_list.push(arac);
         }
-        else {
-          this.formData.AracId = null;
-          this.formData.Dara = 0;
-          return;
+      } else {
+        if (aracEkliMi == null || aracEkliMi == undefined) {
+          if (this.user.ilid === 57) {
+            this.ddPlaka.f_list.push(arac);
+          }
+          else {
+            this.formData.AracId = null;
+            this.formData.Dara = 0;
+            return;
+          }
         }
-
       }
 
 
@@ -599,6 +622,9 @@ export class DashboardComponent implements OnInit {
       this.formData.AracId = aracId;
       this.aracTakipKontrol = true;
       this.formData.Dara = arac.Dara;
+      if (this.kantarConfig.serbestDokum) {
+        this.formData.FirmaAdi = arac.FirmaAdi || 'SERBEST DÖKÜM';
+      }
       this.OgsAracId = null;
 
 
@@ -606,6 +632,9 @@ export class DashboardComponent implements OnInit {
   }
 
   private async GecmisIzleme(type) {
+    if (this.kantarConfig.serbestDokum) {
+      return;
+    }
     if (type === 1 && (this.OgsAracId == this.formData.AracId || this.formData.BelgeNo == null)) {
       return;
     }
@@ -682,13 +711,27 @@ export class DashboardComponent implements OnInit {
 
     this.isLoading = true;
 
-    const [araclistesiData, firmaData, kamuFisData, tasimaKabulData, depolamaAlaniData] = await Promise.all([
+    let araclistesiData, firmaData, kamuFisData, tasimaKabulData, depolamaAlaniData, urunData;
+
+    [araclistesiData, firmaData, depolamaAlaniData] = await Promise.all([
       this.ds.get(`${this.url}/kantar/araclistesi?EtiketNo=`),
       this.ds.get(`${this.url}/FirmaListesiByCariHesapTuru`),
-      this.ds.get(`${this.url}/kantar/KamuFisListesi`),
-      this.ds.get(`${this.url}/kantar/TasimaKabulListesiAktif`),
-      this.ds.get(`${this.url}/kantar/DepolamaAlani?DepolamaAlaniId=${this.kantarConfig.depolamaAlanId}`)
+      this.ds.get(`${this.url}/kantar/DepolamaAlani?DepolamaAlaniId=${this.kantarConfig.depolamaAlanId}`),
     ]);
+    if (this.kantarConfig.serbestDokum) {
+      [urunData] = await Promise.all([
+        this.ds.get(`${this.url}/Tanimlar/AtikCinsi`)
+      ]);
+      kamuFisData = [];
+      tasimaKabulData = [];
+      this.ddUrunData = new DropdownProps("AtikCinsi", urunData);
+
+    } else {
+      [kamuFisData, tasimaKabulData] = await Promise.all([
+        this.ds.get(`${this.url}/kantar/KamuFisListesiNew`),
+        this.ds.get(`${this.url}/kantar/TasimaKabulListesiAktif`),
+      ]);
+    }
 
     this.ddPlaka = new DropdownProps("PlakaNo", araclistesiData);
     this.ddTumPlakalar = this.ddPlaka.list;
@@ -698,33 +741,31 @@ export class DashboardComponent implements OnInit {
     this.isLoading = false;
 
     this.depolamaAlani = depolamaAlaniData;
-    if (this.depolamaAlani && this.depolamaAlani.DepoalamaAlani != null) {
+    if (this.kantarConfig.serbestDokum) {
+      this.plakaDisable = false;
+    } else if (this.depolamaAlani && this.depolamaAlani.DepoalamaAlani != null) {
       if (this.depolamaAlani.DepoalamaAlani.OgsAktif) {
         this.plakaDisable = true;
       }
     }
 
     this.setinterval = setInterval(async () => {
-      const [tasimaKabulDataUpdate, kamuFisDataUpdate, araclistesiDataUpdate] = await Promise.all([
-        this.ds.get(`${this.url}/kantar/TasimaKabulListesiAktif`),
-        this.ds.get(`${this.url}/kantar/KamuFisListesi`),
-        this.ds.get(`${this.url}/kantar/araclistesi?EtiketNo=`)
-      ]);
+      const araclistesiDataUpdate = await this.ds.get(`${this.url}/kantar/araclistesi?EtiketNo=`);
+      if (!this.kantarConfig.serbestDokum) {
+        const [tasimaKabulDataUpdate, kamuFisDataUpdate] = await Promise.all([
+          this.ds.get(`${this.url}/kantar/TasimaKabulListesiAktif`),
+          this.ds.get(`${this.url}/kantar/KamuFisListesiNew`),
+        ]);
 
-      this.tasimaKabulListesi = tasimaKabulDataUpdate;
-      this.kamuFisListesi = kamuFisDataUpdate;
+        this.tasimaKabulListesi = tasimaKabulDataUpdate;
+        this.kamuFisListesi = kamuFisDataUpdate;
+      }
       this.ddTumPlakalar = araclistesiDataUpdate;
       console.clear();
-    }, 60000);
-
-
-    // this.tcpInterval = setInterval(() => {
-    //   this._electronService.ipcRenderer.send('tcprestart');
-    // }, 20000);
+    }, 300000);
 
 
     this.SpeedTest();
-    // this.speedTestInterval = setInterval(this.SpeedTest, 3600000);
 
   }
 
@@ -803,6 +844,9 @@ export class DashboardComponent implements OnInit {
   }
 
   public belgeInterval() {
+    if (this.kantarConfig.serbestDokum) {
+      return;
+    }
     this.Intervalclear(1);
     this.countdown = 30;
     this.countdownInterval = setInterval(() => {
@@ -814,6 +858,9 @@ export class DashboardComponent implements OnInit {
   }
 
   public plakaInterval() {
+    if (this.kantarConfig.serbestDokum) {
+      return;
+    }
     this.Intervalclear(2);
     this.countplakadown = 30;
     this.countplakadownInterval = setInterval(() => {
@@ -835,6 +882,11 @@ export class DashboardComponent implements OnInit {
     this.barcode = '';
     this.ref.detectChanges();
     for (const property in this.emptyFormData) this.formData[property] = this.emptyFormData[property];
+    if (this.kantarConfig && this.kantarConfig.serbestDokum) {
+      if (this.ddPlaka) {
+        this.ddPlaka.f_list = this.ddPlaka.list;
+      }
+    }
     this.ref.detectChanges();
   }
 
@@ -932,6 +984,7 @@ export class DashboardComponent implements OnInit {
         IslemTarihi: data.islemtarihi + " " + data.islemsaat,
         FirmaAdi: data.firma,
         PlakaNo: data.plakano,
+        UrunAdi: data.atikCinsi,
         Tonaj: data.tonaj,
         Dara: data.dara,
         NetTonaj: data.net,
@@ -1184,7 +1237,7 @@ export class DashboardComponent implements OnInit {
       return;
     }
 
-    if (this.user.ilid !== 57) {
+    if (!this.kantarConfig.serbestDokum && this.user.ilid !== 57) {
       var plakaNo = this.ddPlakaBelgeFilter.filter(x => x.AracId == this.formData.AracId)[0];
       if (plakaNo == null || plakaNo == undefined) {
         Notiflix.Notify.failure(`Plaka Belgeye Kayıtlı Değildir`);
@@ -1193,10 +1246,25 @@ export class DashboardComponent implements OnInit {
     }
 
 
-
     if (this.isLoading == false && this.aracTakipKontrol) {
       this.isLoading = true;
-      var result = await this.ds.post(`${this.url}/kantar/hafriyatkabul/KabulBelgesi`, { AracId: this.formData.AracId, FirmaId: null, SahaId: sahaId, UserId: this.user.userid, BelgeNo: this.formData.BelgeNo, BarkodNo: this.formData.BarkodNo, DepolamaAlanId: this.kantarConfig.depolamaAlanId, Tonaj: this.formData.Tonaj, Dara: this.formData.Dara, GirisCikis: 'Giriş', isOffline: this.formData.IsOffline, IslemTarihi: new Date(), OgsPlakaNo: this.ogsPlakaNo });
+      var result = await this.ds.post(`${this.url}/kantar/hafriyatkabul/KabulBelgesi`,
+        {
+          AracId: this.formData.AracId,
+          FirmaId: null,
+          SahaId: sahaId,
+          UserId: this.user.userid,
+          BelgeNo: this.formData.BelgeNo,
+          BarkodNo: this.formData.BarkodNo,
+          DepolamaAlanId: this.kantarConfig.depolamaAlanId,
+          Tonaj: this.formData.Tonaj,
+          Dara: this.formData.Dara,
+          GirisCikis: 'Giriş',
+          isOffline: this.formData.IsOffline,
+          IslemTarihi: new Date(),
+          OgsPlakaNo: this.ogsPlakaNo,
+          AtikCinsiId: (this.kantarConfig.serbestDokum) ? this.formData.AtikCinsiId : null
+        });
       this.isLoading = false;
       if (this.barkodTuru != "Kamu Fiş") {
         this.responseToPrint(result.data);
@@ -1249,7 +1317,8 @@ export class DashboardComponent implements OnInit {
     var s = '';
     if (this.formData.AracId == null) s = 'Lütfen plaka seçin.';
     else if (this.formData.FirmaAdi == null) s = 'Firma Adı bulunamadı.';
-    else if (this.formData.BelgeNo == null || this.formData.BelgeNo == '') s = 'Barkod Okutunuz.';
+    else if (!this.kantarConfig.serbestDokum && (this.formData.BelgeNo == null || this.formData.BelgeNo == '')) s = 'Barkod Okutunuz.';
+    else if (this.kantarConfig.serbestDokum && this.formData.AtikCinsiId == null) s = 'Ürün Seçiniz.';
     else if (this.formData.Dara == null || this.formData.Dara < 1) s = 'Dara bulunamadı.';
     else if (this.formData.Tonaj == null || this.formData.Tonaj < 1) {
       if (this.kantarConfig.kantar) {
@@ -1303,16 +1372,15 @@ class DropdownProps {
   }
 
   onChange(keyword) {
-    this.f_list = this.list.filter((x) => x[this.displayField].includes(keyword.toUpperCase()));
+    this.f_list = this.list.filter((x) => x[this.displayField] && x[this.displayField].toUpperCase().includes(keyword.toUpperCase()));
   }
 
   onPLakaFilter(keyword) {
-    // if (DashboardComponent.componentInstance.ddPlakaBelgeFilter.length > 0) {
-    this.f_list = DashboardComponent.componentInstance.ddPlakaBelgeFilter.filter((x) => x[this.displayField].includes(keyword.toUpperCase()));
-    // }
-    // else {
-    //   this.f_list = this.list.filter((x) => x[this.displayField].includes(keyword.toUpperCase()));
-    // }
+    if (DashboardComponent.componentInstance.kantarConfig.serbestDokum) {
+      this.f_list = this.list.filter((x) => x[this.displayField] && x[this.displayField].toUpperCase().includes(keyword.toUpperCase()));
+    } else {
+      this.f_list = DashboardComponent.componentInstance.ddPlakaBelgeFilter.filter((x) => x[this.displayField] && x[this.displayField].toUpperCase().includes(keyword.toUpperCase()));
+    }
 
   }
 }
