@@ -5,11 +5,11 @@ fast_alpr-0.4.0.dist-info/REQUESTED,sha256=47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG
 fast_alpr-0.4.0.dist-info/WHEEL,sha256=QccIxa26bgl1E6uMy58deGWi-0aeIkkangHcxk2kWfw,87
 fast_alpr-0.4.0.dist-info/licenses/LICENSE,sha256=qVPmJoyJF5xKjwz1pJ9XvDgKYOOAeP4fY2Gg5F_QA2M,1066
 fast_alpr/__init__.py,sha256=Xe1QT87GbS2Uf7tW00WoMvsH8PqqbMsoeTIzlJKWvxY,320
-fast_alpr/__pycache__/__init__.cpython-314.pyc,,
-fast_alpr/__pycache__/alpr.cpython-314.pyc,,
-fast_alpr/__pycache__/base.cpython-314.pyc,,
-fast_alpr/__pycache__/default_detector.cpython-314.pyc,,
-fast_alpr/__pycache__/default_ocr.cpython-314.pyc,,
+fast_alpr/__pycache__/__init__.cpython-311.pyc,,
+fast_alpr/__pycache__/alpr.cpython-311.pyc,,
+fast_alpr/__pycache__/base.cpython-311.pyc,,
+fast_alpr/__pycache__/default_detector.cpython-311.pyc,,
+fast_alpr/__pycache__/default_ocr.cpython-311.pyc,,
 fast_alpr/alpr.py,sha256=AQOT85SuFPVse_VfyOXmvr0BAikJ3TrUTVQL2_Y76x4,9211
 fast_alpr/base.py,sha256=YNgKqZkBrBjx9nSZ9VI0o8_x8_Hd2W2ZArPLN0EOz6o,1086
 fast_alpr/default_detector.py,sha256=M1ByF05KtwnuBqxJHfUofOr1nSGT997cYN7eugQ72GE,2137

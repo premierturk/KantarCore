@@ -2,20 +2,21 @@ camera:
   url: rtsp://premierturk:premierturk@10.210.210.88:554/stream1
   transport: tcp
 roi:
-- 0.2631578947368421
-- 0.26401869158878505
-- 0.8328947368421052
-- 0.7546728971962616
+- 0.22894736842105262
+- 0.1542056074766355
+- 0.8210526315789474
+- 0.7850467289719626
 consensus:
   window_seconds: 6
-  sample_fps: 6.0
-  min_agreement: 2
-  cooldown_seconds: 3.0
+  sample_fps: 5.0
+  min_agreement: 3
+  cooldown_seconds: 5.0
 detection:
   detector_model: yolo-v9-t-640-license-plate-end2end
   ocr_model: cct-s-v2-global-model
   min_confidence: 0.4
   ocr_min_confidence: 0.9
+  performance_mode: eco
 plate:
   country: TR
   tr_format_filter: true
@@ -31,3 +32,8 @@ logging:
   max_evidence_files: 1000
   save_evidence: false
   debug_min_conf: 0.5
+admin:
+  start_hidden: true
+  users:
+    sefaAkman: f4ecd5f965f15cffa04076d3e4477e5e$e621f4b6e3e601825398469332e3fcfa79dbb98802a26ab203cba8552ff35876
+    pt: 612d934e4053eb7a1fdd25e7db9e4cc1$d5e623c26d51e0b31cbacea54bf133e1e6eeeff252f6cfd363ee8bc67b2a29c7

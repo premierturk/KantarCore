@@ -1,0 +1,10 @@
+{
+  "payload": {
+    "product": "PlakaTespit",
+    "customer": "Kamera DS-2CD1041G2-LIUF20250226AAWRFW8729912",
+    "issued": "2026-08-26",
+    "expires": null,
+    "camera_serial": "DS-2CD1041G2-LIUF20250226AAWRFW8729912"
+  },
+  "sig": "DO/4lNrVfoO+q7FmgxyRlZBCC0ssaaL8E2Lr4fX7wRwyiMSwyysROWu+CGPA26Wku65djdAyyJam+Y7jTggyDw=="
+}

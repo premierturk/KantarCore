@@ -551,56 +551,53 @@ export class DashboardComponent implements OnInit {
 
     if (arac != undefined && arac != null) {
       var aracEkliMi = this.ddPlaka.f_list.filter(x => x.AracId == arac.AracId)[0];
-      if (this.kantarConfig.serbestDokum) {
-        if (aracEkliMi == null || aracEkliMi == undefined) {
+
+      if (aracEkliMi == null || aracEkliMi == undefined) {
+        if (this.user.ilid === 57) {
           this.ddPlaka.f_list.push(arac);
         }
-      } else {
-        if (aracEkliMi == null || aracEkliMi == undefined) {
-          if (this.user.ilid === 57) {
-            this.ddPlaka.f_list.push(arac);
-          }
-          else {
-            this.formData.AracId = null;
-            this.formData.Dara = 0;
+        else {
+          this.formData.AracId = null;
+          this.formData.Dara = 0;
+          return;
+        }
+      }
+
+      if (!this.kantarConfig.serbestDokum) {
+
+        if (this.barkodTuru == "Nakit Döküm" && this.formData.Tonaj > 80000) {
+          if (!arac.AracTakipVarmi) {
+            this.aracTakipKontrol = false;
+            this.Intervalclear(2);
+            Notiflix.Notify.failure("Araç Takip Sözleşmesi Yoktur.")
             return;
           }
-        }
-      }
-
-
-      if (this.barkodTuru == "Nakit Döküm" && this.formData.Tonaj > 80000) {
-        if (!arac.AracTakipVarmi) {
-          this.aracTakipKontrol = false;
-          this.Intervalclear(2);
-          Notiflix.Notify.failure("Araç Takip Sözleşmesi Yoktur.")
-          return;
-        }
-        else if (arac.TasimaIzinAktif == "Pasif") {
-          this.aracTakipKontrol = false;
-          this.Intervalclear(2);
-          Notiflix.Notify.failure("Taşıma İzin Süresi Dolmuştur")
-          return;
-        }
-
-      }
-      else if (this.barkodTuru != "Nakit Döküm") {
-        if (!arac.AracTakipVarmi) {
-          this.aracTakipKontrol = false;
-          this.Intervalclear(2);
-          Notiflix.Notify.failure("Araç Takip Sözleşmesi Yoktur.")
-          return;
+          else if (arac.TasimaIzinAktif == "Pasif") {
+            this.aracTakipKontrol = false;
+            this.Intervalclear(2);
+            Notiflix.Notify.failure("Taşıma İzin Süresi Dolmuştur")
+            return;
+          }
 
         }
-        else if (arac.TasimaIzinAktif == "Pasif") {
-          this.aracTakipKontrol = false;
-          this.Intervalclear(2);
-          Notiflix.Notify.failure("Taşıma İzin Süresi Dolmuştur")
-          return;
+        else if (this.barkodTuru != "Nakit Döküm") {
+          if (!arac.AracTakipVarmi) {
+            this.aracTakipKontrol = false;
+            this.Intervalclear(2);
+            Notiflix.Notify.failure("Araç Takip Sözleşmesi Yoktur.")
+            return;
+
+          }
+          else if (arac.TasimaIzinAktif == "Pasif") {
+            this.aracTakipKontrol = false;
+            this.Intervalclear(2);
+            Notiflix.Notify.failure("Taşıma İzin Süresi Dolmuştur")
+            return;
+          }
+
         }
 
       }
-
 
       if (this.user.ilid != 1 && arac.IsDaraDegisimi && this.formData.AracId != null && this.formData.AracId != this.OgsAracId) {
         Notiflix.Notify.warning('Aracın Darasını Güncelleyiniz')
@@ -984,7 +981,6 @@ export class DashboardComponent implements OnInit {
         IslemTarihi: data.islemtarihi + " " + data.islemsaat,
         FirmaAdi: data.firma,
         PlakaNo: data.plakano,
-        UrunAdi: data.atikCinsi,
         Tonaj: data.tonaj,
         Dara: data.dara,
         NetTonaj: data.net,
@@ -994,6 +990,7 @@ export class DashboardComponent implements OnInit {
         BelgeMiktari: data.belgemik,
         BelgeTopDok: data.belgetopdok,
         BelgeKalMik: data.belgekalmik,
+        AtikCinsi: (this.kantarConfig.serbestDokum) ? data.atikCinsi : ""
       }
     }
 
@@ -1023,6 +1020,7 @@ export class DashboardComponent implements OnInit {
       BelgeMiktari: data.BelgeMiktari,
       BelgeTopDok: data.ToplamDokumMiktari,
       BelgeKalMik: data.BelgeMiktari - data.ToplamDokumMiktari,
+      AtikCinsi: (this.kantarConfig.serbestDokum) ? data.AtikCinsi : ""
     };
     if (this._electronService.ipcRenderer)
       this._electronService.ipcRenderer.send('onprint', [print]);
