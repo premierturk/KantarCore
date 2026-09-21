@@ -138,11 +138,19 @@
         </ng-template>
       </kendo-grid-column>
 
-      <kendo-grid-column title="Tur" field="Tur" [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
+      <kendo-grid-column *ngIf="!this.kantarConfig.serbestDokum" title="Tur" field="Tur"
+        [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
 
       <kendo-grid-column *ngIf="!this.kantarConfig.serbestDokum" title="BelgeNo" field="BelgeNo"
         [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
+
       <kendo-grid-column *ngIf="this.kantarConfig.serbestDokum" title="Ürün" field="AtikCinsi"
+        [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
+
+      <kendo-grid-column *ngIf="this.kantarConfig.serbestDokum" title="Geldiği Yer" field="VehicleFrom"
+        [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
+
+      <kendo-grid-column *ngIf="this.kantarConfig.serbestDokum" title="Gittiği Yer" field="VehicleTo"
         [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
 
       <kendo-grid-column title="Firma Adı" field="FirmaAdi" [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
@@ -157,7 +165,7 @@
 
       <kendo-grid-column title="Dara(Kg)" field="Dara" [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
 
-      <kendo-grid-column title="Birim Fiyat(₺)" field="BirimFiyat"
+      <kendo-grid-column *ngIf="!this.kantarConfig.serbestDokum" title="Birim Fiyat(₺)" field="BirimFiyat"
         [style]="{ 'white-space': 'nowrap' }"></kendo-grid-column>
 
       <kendo-grid-column title="Tonaj(Kg)" field="Tonaj" [style]="{ 'white-space': 'nowrap' }">
@@ -170,7 +178,8 @@
           kg</ng-template>
       </kendo-grid-column>
 
-      <kendo-grid-column title="Tutar(₺)" field="Tutar" [style]="{ 'white-space': 'nowrap' }">
+      <kendo-grid-column *ngIf="!this.kantarConfig.serbestDokum" title="Tutar(₺)" field="Tutar"
+        [style]="{ 'white-space': 'nowrap' }">
         <ng-template kendoGridFooterTemplate let-column="column">
           {{
           total["Tutar"] == undefined
@@ -224,7 +233,7 @@
         style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;height: 18px;">
         {{ OgsAracMatch }}
       </label>
-      <div *ngIf="kantarConfig.serbestDokum" class="mb-2">
+      <div *ngIf="kantarConfig.serbestDokum" class="mb-3">
         <label>Ürün</label>
         <form [formGroup]="form">
           <kendo-dropdownlist [size]="'small'" [kendoDropDownFilter]="filterSettings" formControlName="atikCinsi"
@@ -232,6 +241,22 @@
             [textField]="ddUrunData.displayField" [valueField]="'AtikCinsiId'" [valuePrimitive]="true"
             [(ngModel)]="formData.AtikCinsiId" [virtual]="virtual" (filterChange)="ddUrunData.onChange($event)">
           </kendo-dropdownlist>
+        </form>
+      </div>
+      <div *ngIf="kantarConfig.serbestDokum" class="mb-3">
+        <label>Geldiği Yer</label>
+        <form [formGroup]="form">
+          <kendo-autocomplete [data]="ddGeldigiYer" [(ngModel)]="formData.GeldigiYer" formControlName="geldigiYer"
+            placeholder="Geldiği Yeri Giriniz">
+          </kendo-autocomplete>
+        </form>
+      </div>
+      <div *ngIf="kantarConfig.serbestDokum" class="mb-3">
+        <label>Gittiği Yer</label>
+        <form [formGroup]="form">
+          <kendo-autocomplete [data]="ddGittigiYer" [(ngModel)]="formData.GittigiYer" formControlName="gittigiYer"
+            placeholder="Gittiği Yeri Giriniz">
+          </kendo-autocomplete>
         </form>
       </div>
 
@@ -285,8 +310,12 @@
         Kaydet
       </button>
       <!-- Kocaeli'nin il id si 1 olduğundan Dara Güncelleme Gözükmeyecek -->
-      <button class="btn btn-warning" (click)="daraGuncelle()" *ngIf="user.ilid != 1"
+      <button class="btn btn-warning" (click)="daraGuncelle()" *ngIf="user.ilid != 1 && !kantarConfig.serbestDokum"
         [disabled]="formData.Tonaj < 1000 || formData.Tonaj > 25000">
+        <i class="fa-truck far fas pr-2"></i>Dara Güncelle
+      </button>
+      <button class="btn btn-warning" (click)="daraGuncelleSerbest(selectedItem)" *ngIf="kantarConfig.serbestDokum"
+        [disabled]="(formData.Tonaj < 1000 || formData.Tonaj > 25000)">
         <i class="fa-truck far fas pr-2"></i>Dara Güncelle
       </button>
     </div>
