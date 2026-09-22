@@ -46,10 +46,20 @@ function openSettingsWindow(parentWindow) {
   new Shortcut("Ctrl+F11", (e) => ayarlarWindow.webContents.openDevTools());
 
   setTimeout(() => {
-    var config = fs.readFileSync(AppFiles.kantarConfig, "utf-8");
-    if (config != "")
-      ayarlarWindow.webContents.send("config", JSON.parse(config));
-  }, 1000);
+    try {
+      if (fs.existsSync(AppFiles.kantarConfig)) {
+        var configStr = fs.readFileSync(AppFiles.kantarConfig, "utf-8");
+        if (configStr && configStr.trim() !== "") {
+          ayarlarWindow.webContents.send("config", JSON.parse(configStr));
+          return;
+        }
+      }
+      ayarlarWindow.webContents.send("config", { cameras: [] });
+    } catch (err) {
+      console.error("[AyarlarMenu] kantarConfig okuma/parse hatası:", err);
+      ayarlarWindow.webContents.send("config", { cameras: [] });
+    }
+  }, 500);
 }
 
 function createPasswordWindow(parentWindow) {

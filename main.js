@@ -97,6 +97,13 @@ function onReady() {
 
   if (AppConfig.pts) {
     plakaTespitApp();
+
+    setInterval(
+      () => {
+        plakaTespitApp();
+      },
+      5 * 60 * 1000,
+    );
   }
 
   if (AppConfig.reader || AppConfig.antenseriport) {

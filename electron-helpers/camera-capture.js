@@ -115,7 +115,8 @@ class CameraCapture {
       }
 
       cameras.forEach((cam) => {
-        const { name, url } = cam;
+        const name = cam.name ? cam.name.trim() : "";
+        const url = cam.url ? cam.url.trim() : "";
         if (!name || !url) {
           printToAngular("Eksik kamera adi veya URL bilgisi atlandi.");
           return;

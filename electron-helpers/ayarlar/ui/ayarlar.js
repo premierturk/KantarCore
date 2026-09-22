@@ -1,26 +1,33 @@
 var app = angular.module("myApp", []);
 var ipcRenderer = require("electron").ipcRenderer;
 app.controller("myCtrl", function ($scope) {
-  $scope.kantarConfig = {};
+  $scope.kantarConfig = { cameras: [] };
 
   ipcRenderer.on("config", (event, data) => {
-    console.log(data);
-    $scope.kantarConfig = data;
-    if (!$scope.kantarConfig.cameras) {
+    console.log("Gelen config:", data);
+    $scope.kantarConfig = data || {};
+    if (!$scope.kantarConfig.cameras || !Array.isArray($scope.kantarConfig.cameras)) {
       $scope.kantarConfig.cameras = [];
     }
-    $scope.$apply();
+    setTimeout(() => {
+      $scope.$apply();
+    }, 0);
   });
 
   $scope.addCamera = function () {
-    if (!$scope.kantarConfig.cameras) {
+    if (!$scope.kantarConfig) {
+      $scope.kantarConfig = {};
+    }
+    if (!$scope.kantarConfig.cameras || !Array.isArray($scope.kantarConfig.cameras)) {
       $scope.kantarConfig.cameras = [];
     }
     $scope.kantarConfig.cameras.push({ name: "", url: "" });
   };
 
   $scope.removeCamera = function (index) {
-    $scope.kantarConfig.cameras.splice(index, 1);
+    if ($scope.kantarConfig && Array.isArray($scope.kantarConfig.cameras)) {
+      $scope.kantarConfig.cameras.splice(index, 1);
+    }
   };
 
   $scope.save = function () {
@@ -41,3 +48,4 @@ app.controller("myCtrl", function ($scope) {
     ipcRenderer.send("antenRestart");
   };
 });
+
