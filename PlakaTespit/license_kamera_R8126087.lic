@@ -1,0 +1,10 @@
+{
+  "payload": {
+    "product": "PlakaTespit",
+    "customer": "Kamera iDS-2CD7A46G0/P-IZHS20260317AAWRGR8126087",
+    "issued": "2026-09-09",
+    "expires": null,
+    "camera_serial": "IDS-2CD7A46G0/P-IZHS20260317AAWRGR8126087"
+  },
+  "sig": "fReG7yHvezfNBuOQ/ts9M4r02lHD7tuJrHZcU2tBHy76tl6UJtSSDVKWs7iXEiZ/u701LMN1Xsn4csZDxDWcAQ=="
+}

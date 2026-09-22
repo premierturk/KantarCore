@@ -13,6 +13,10 @@ async function uploadImage(
   printToAngular,
 ) {
   try {
+    printToAngular("========== UPLOAD IMAGE BAŞLADI ==========");
+    printToAngular(`UPLOAD URL: ${uploadUrl}`);
+    printToAngular(`ID: ${id}`);
+    printToAngular(`FILE: ${filePath}`);
     const boundary =
       "----WebKitFormBoundary" + Math.random().toString(36).substring(2);
     const fileBuffer = fs.readFileSync(filePath);
@@ -44,21 +48,43 @@ async function uploadImage(
     ]);
 
     console.log(`Uploading to ${uploadUrl}...`);
+    const https = require("https");
+    const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
+    printToAngular("========== HTTPS TEST BAŞLADI ==========");
+
+    https
+      .get("https://hybs.mardin.bel.tr", { agent: httpsAgent }, (res) => {
+        printToAngular(`HTTPS TEST STATUS: ${res.statusCode}`);
+        res.resume();
+      })
+      .on("error", (err) => {
+        printToAngular(`HTTPS TEST ERROR: ${err.message}`);
+        console.error("HTTPS TEST ERROR:", err);
+      });
+
+    printToAngular("========== AXIOS POST GÖNDERİLİYOR ==========");
     const response = await axios.post(uploadUrl, bodyBuffer, {
       headers: {
         "Content-Type": `multipart/form-data; boundary=${boundary}`,
       },
+      httpsAgent: httpsAgent,
     });
-
+    printToAngular("========== AXIOS RESPONSE GELDİ ==========");
+    printToAngular(`STATUS: ${response.status}`);
+    printToAngular(`DATA: ${JSON.stringify(response.data)}`);
     console.log("Upload response:", response.status, response.data);
     return response.data;
   } catch (err) {
+    printToAngular("========== AXIOS HATA ==========");
+    printToAngular(`ERROR: ${err.message}`);
     const errMsg = err.response
       ? JSON.stringify(err.response.data)
       : err.message;
     console.error("Upload failed:", err.message);
     if (err.response) {
+      printToAngular(`STATUS: ${err.response.status}`);
+      printToAngular(`DATA: ${JSON.stringify(err.response.data)}`);
       console.error("Response data:", err.response.data);
     }
     throw err;
