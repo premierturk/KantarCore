@@ -159,6 +159,31 @@ ipcMain.on("restart_update", () => autoUpdater.quitAndInstall());
 
 ipcMain.on("onprint", FisPrinter.printFis);
 
+ipcMain.on("open-template", (event) => {
+  const { shell } = require("electron");
+  const AppFiles = require("./electron-helpers/app-files");
+  shell.openPath(AppFiles.tempTxt);
+});
+
+ipcMain.on("reset-template", (event) => {
+  const AppFiles = require("./electron-helpers/app-files");
+  const fs = require("fs");
+  const { app } = require("electron");
+  const path = require("path");
+
+  const userTemplate = path.join(app.getPath("userData"), "template.txt");
+  if (fs.existsSync(userTemplate)) {
+    try {
+      fs.unlinkSync(userTemplate);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  // Bu çağrı, doysa yoksa ana dizinden orijinalini kopyalayıp oluşturur.
+  const reCreated = AppFiles.tempTxt;
+  event.sender.send("template-reset-success");
+});
+
 ipcMain.on("bariyer", AntenTcp.openBariyer);
 
 ipcMain.on("kantarConfig", AppConfig.update);

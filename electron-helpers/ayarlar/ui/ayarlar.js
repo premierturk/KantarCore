@@ -14,6 +14,10 @@ app.controller("myCtrl", function ($scope) {
     }, 0);
   });
 
+  ipcRenderer.on("template-reset-success", () => {
+    alert("Şablon başarıyla varsayılan haline sıfırlandı!");
+  });
+
   $scope.addCamera = function () {
     if (!$scope.kantarConfig) {
       $scope.kantarConfig = {};
@@ -41,6 +45,16 @@ app.controller("myCtrl", function ($scope) {
     } else {
       ipcRenderer.send("kantarConfig", $scope.kantarConfig);
       window.close();
+    }
+  };
+
+  $scope.openTemplate = function () {
+    ipcRenderer.send("open-template");
+  };
+
+  $scope.resetTemplate = function () {
+    if (confirm("Fiş şablonunu varsayılan haline sıfırlamak istediğinize emin misiniz? Yapılan tüm özel değişiklikler kaybolacaktır.")) {
+      ipcRenderer.send("reset-template");
     }
   };
 

@@ -27,7 +27,14 @@ class AppFiles {
   static kantarConfig = path.join(app.getPath("userData"), `kantarConfig.json`);
   
   static get tempTxt() {
-    return getExecutablePath("fis/template.txt");
+    const userTemplate = path.join(app.getPath("userData"), "template.txt");
+    if (!fs.existsSync(userTemplate)) {
+      const defaultTemplate = getExecutablePath("fis/template.txt");
+      if (fs.existsSync(defaultTemplate)) {
+        fs.copyFileSync(defaultTemplate, userTemplate);
+      }
+    }
+    return userTemplate;
   }
 
   static get outTxt() {
