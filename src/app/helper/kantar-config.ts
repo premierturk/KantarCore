@@ -26,9 +26,11 @@ export class KantarConfig {
 
     constructor() {
         var config = JSON.parse(localStorage.getItem("kantarConfig"));
-        for (const [key, value] of Object.entries(config)) {
-            if (key != "serialPort") this[key] = value;
-            else this[key] = new SerialPort(value);
+        if (config) {
+            for (const [key, value] of Object.entries(config)) {
+                if (key != "serialPort") this[key] = value;
+                else if (value) this[key] = new SerialPort(value);
+            }
         }
         if (!this.cameras) {
             this.cameras = [];

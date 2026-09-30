@@ -226,7 +226,17 @@ export class DataSource {
       if (url.includes("/kantar/hafriyatkabul/KabulBelgesi")) {
         //print işlemi için donulecek data 
         const arac = JSON.parse(window.localStorage.getItem("araclistesi")).find(a => a.AracId == data.AracId);
-        const kantarAdi = JSON.parse(window.localStorage.getItem("kantarConfig")).kantarAdi;
+        const kantarConfig = JSON.parse(window.localStorage.getItem("kantarConfig"));
+        const kantarAdi = kantarConfig.kantarAdi;
+
+        let atikCinsiAdi = "";
+        if (kantarConfig.serbestDokum && data.AtikCinsiId) {
+          const atikCinsiList = JSON.parse(window.localStorage.getItem("AtikCinsi"));
+          if (atikCinsiList) {
+            const atikCinsiObj = atikCinsiList.find((x: any) => x.AtikCinsiId == data.AtikCinsiId);
+            if (atikCinsiObj) atikCinsiAdi = atikCinsiObj.AtikCinsi;
+          }
+        }
 
         const fisData = {
           KantarAdi: kantarAdi,
@@ -243,6 +253,9 @@ export class DataSource {
           BelgeMiktari: 0,
           BelgeTopDok: 0,
           BelgeKalMik: 0,
+          AtikCinsi: atikCinsiAdi,
+          GeldigiYer: kantarConfig.serbestDokum ? (data.VehicleFrom || "") : "",
+          GittigiYer: kantarConfig.serbestDokum ? (data.VehicleTo || "") : ""
         };
 
         //localdeki dokum listesini guncelleme
