@@ -110,7 +110,7 @@ export class AppComponent implements OnInit {
       if (!Array.isArray(list) || !list.some((x) => otomatikGonderilebilir(x, oturum))) return this.guncellemeyiYenidenSun();
 
       this.kuyrukGonderiliyor = true;
-      const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent);
+      const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent, "xl");
       modalRef.result.then(() => {
         this.kuyrukGonderiliyor = false;
         this.ngOnInit();
@@ -146,7 +146,7 @@ export class AppComponent implements OnInit {
     }
     this.kuyrukGonderiliyor = true;
     OfflineRequestsComponent.sonrakiKip = 'liste';
-    const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent);
+    const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent, "xl");
     const bitti = () => {
       this.kuyrukGonderiliyor = false;
       setTimeout(() => this.guncellemeyiYenidenSun(), 1000);

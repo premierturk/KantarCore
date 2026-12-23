@@ -1,0 +1,600 @@
+// =====================================================================================================================
+// KantarCore kurumsal tema (HYBSCORE uyumlu). Yerleşim ve süreç akışı değişmez; yalnız görünüm.
+// Renk dili HYBSCORE web istemcisiyle aynıdır: birincil mavi #0b5ed7, nötr griler (#1f2937 / #6b7280 / #e5e7eb),
+// 8–10 px köşe, hafif gölge. Tablo yoğunluğu korunur (ızgara satır yüksekliği ve sayfa boyutu değişmez).
+// Bileşen stil bütçesi (anyComponentStyle 12 kB) nedeniyle ortak kurallar buradadır.
+// =====================================================================================================================
+
+:root {
+  --kc-lacivert: #0f2f57;
+  --kc-lacivert-2: #163f72;
+  --kc-birincil: #0b5ed7;
+  --kc-birincil-koyu: #0a4fb5;
+  --kc-basari: #15803d;
+  --kc-basari-koyu: #116932;
+  --kc-hata: #c62828;
+  --kc-hata-zemin: #fdecec;
+  --kc-uyari: #b45309;
+  --kc-uyari-dolgu: #f59e0b;
+  --kc-uyari-zemin: #fff7e6;
+  --kc-bilgi: #0e7490;
+  --kc-metin: #1f2937;
+  --kc-soluk: #6b7280;
+  --kc-cizgi: #e5e7eb;
+  --kc-zemin: #f3f5f8;
+  --kc-kart: #ffffff;
+  --kc-golge: 0 1px 2px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --kc-kose: 8px;
+  --kc-ust-yukseklik: 56px;
+  --kc-rakam: "Consolas", "Cascadia Mono", "Roboto Mono", "Courier New", monospace;
+}
+
+body {
+  background: var(--kc-zemin);
+  color: var(--kc-metin);
+}
+
+// ---------------------------------------------------------------- üst çubuk (admin yerleşimi)
+
+.kc-ust {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1029;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--kc-ust-yukseklik);
+  padding: 0 16px;
+  background: var(--kc-lacivert);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+
+.kc-ust-marka {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+
+  img {
+    height: 40px !important;
+    max-width: 160px;
+    object-fit: contain;
+    background: #fff;
+    border-radius: 6px;
+    padding: 2px 4px;
+  }
+}
+
+.kc-ust-baslik {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  white-space: nowrap;
+
+  span {
+    font-weight: 600;
+    font-size: 16px;
+    letter-spacing: 0.02em;
+  }
+
+  small {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+}
+
+.kc-ust-durum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
+
+// Bağlantı ve kuyruk göstergeleri yalnız bilgi verir (odaklanmaz, tıklanmaz: klavye akışı değişmez).
+.kc-durum,
+.kc-sayac {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+
+  b {
+    font-family: var(--kc-rakam);
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.kc-durum {
+  background: #e7f6ec;
+  color: var(--kc-basari);
+  border-color: #b7e4c7;
+  font-weight: 600;
+}
+
+.kc-durum-nokta {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
+}
+
+.kc-durum--cevrimdisi {
+  background: var(--kc-hata);
+  color: #fff;
+  border-color: var(--kc-hata);
+
+  .kc-durum-nokta {
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+  }
+}
+
+.kc-sayac--var {
+  background: #fff;
+  color: var(--kc-lacivert);
+  border-color: #fff;
+}
+
+.kc-sayac--uyari {
+  background: var(--kc-uyari-dolgu);
+  color: #1f1300;
+  border-color: var(--kc-uyari-dolgu);
+}
+
+.kc-sayac--hata {
+  background: #fff;
+  color: var(--kc-hata);
+  border-color: #fff;
+}
+
+// Kullanıcı menüsü (nav-right): seçiciler (a.dud-logout) korunur.
+.kc-ust .navbar-nav {
+  flex-direction: row;
+  align-items: center;
+}
+
+.kc-ust .drp-user {
+  > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-size: 18px;
+
+    &:hover,
+    &:focus {
+      background: rgba(255, 255, 255, 0.26);
+      color: #fff;
+      text-decoration: none;
+    }
+  }
+
+  .dropdown-toggle::after {
+    display: none;
+  }
+
+  .profile-notification {
+    min-width: 240px;
+    padding: 0;
+    margin-top: 8px;
+    border: 1px solid var(--kc-cizgi);
+    border-radius: var(--kc-kose);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    overflow: hidden;
+  }
+
+  .pro-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    color: var(--kc-metin);
+    font-weight: 500;
+
+    > i {
+      font-size: 18px;
+      color: var(--kc-soluk);
+    }
+
+    span {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .dud-logout {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    color: var(--kc-hata);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--kc-hata-zemin);
+    }
+  }
+}
+
+.kc-icerik {
+  padding: calc(var(--kc-ust-yukseklik) + 10px) 10px 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+// ---------------------------------------------------------------- kartlar, başlıklar
+
+.card {
+  background: var(--kc-kart);
+  border: 1px solid var(--kc-cizgi);
+  border-radius: var(--kc-kose);
+  box-shadow: var(--kc-golge);
+  margin-bottom: 10px;
+}
+
+label {
+  color: var(--kc-soluk);
+  font-weight: 500;
+}
+
+hr {
+  border-top-color: var(--kc-cizgi);
+}
+
+// ---------------------------------------------------------------- düğmeler (Bootstrap + app-button)
+
+.btn {
+  border-radius: 6px;
+  font-weight: 500;
+  box-shadow: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+
+  &:disabled,
+  &.disabled {
+    opacity: 0.45;
+  }
+}
+
+@mixin kc-dugme($zemin, $koyu, $metin: #fff) {
+  color: $metin;
+  background-color: $zemin;
+  border-color: $zemin;
+
+  &:hover:not(:disabled),
+  &:focus,
+  &:not(:disabled):not(.disabled):active {
+    color: $metin;
+    background-color: $koyu;
+    border-color: $koyu;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $zemin;
+    outline-offset: 2px;
+  }
+}
+
+.btn-primary { @include kc-dugme(var(--kc-birincil), var(--kc-birincil-koyu)); }
+.btn-success { @include kc-dugme(var(--kc-basari), var(--kc-basari-koyu)); }
+.btn-danger { @include kc-dugme(var(--kc-hata), #a51f1f); }
+.btn-warning { @include kc-dugme(var(--kc-uyari-dolgu), #d97706, #1f1300); }
+.btn-info { @include kc-dugme(var(--kc-bilgi), #0b5f75); }
+.btn-secondary { @include kc-dugme(#4b5563, #374151); }
+.btn-light { @include kc-dugme(#eef1f5, #e2e6ec, var(--kc-metin)); }
+
+.btn-outline-primary {
+  color: var(--kc-birincil);
+  border-color: var(--kc-birincil);
+
+  &:hover {
+    background: var(--kc-birincil);
+    border-color: var(--kc-birincil);
+  }
+}
+
+.btn-outline-secondary {
+  color: #374151;
+  border-color: #cbd2db;
+
+  &:hover:not(:disabled) {
+    background: #eef1f5;
+    color: #111827;
+    border-color: #cbd2db;
+  }
+}
+
+.btn-outline-danger {
+  color: var(--kc-hata);
+  border-color: #efb4b4;
+
+  &:hover:not(:disabled) {
+    background: var(--kc-hata);
+    border-color: var(--kc-hata);
+    color: #fff;
+  }
+}
+
+.btn-link {
+  color: var(--kc-birincil);
+}
+
+.badge {
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 0.25em 0.5em;
+}
+
+.badge-warning {
+  background: var(--kc-uyari-dolgu);
+  color: #1f1300;
+}
+
+.badge-danger {
+  background: var(--kc-hata);
+  color: #fff;
+}
+
+.alert {
+  border-radius: var(--kc-kose);
+  border-width: 1px;
+}
+
+.alert-warning {
+  background: var(--kc-uyari-zemin);
+  border-color: #fcd9a0;
+  color: #7a3e06;
+}
+
+// ---------------------------------------------------------------- form alanları (Bootstrap ve Kendo)
+
+.form-control,
+.input-group-text {
+  border-color: #cfd6df;
+  border-radius: 6px;
+}
+
+.form-control:focus {
+  border-color: var(--kc-birincil);
+  box-shadow: 0 0 0 3px rgba(11, 94, 215, 0.18);
+}
+
+.input-group-text {
+  background: #f3f5f8;
+  color: var(--kc-soluk);
+}
+
+.k-input,
+.k-picker {
+  border-color: #cfd6df;
+  border-radius: 6px;
+  color: var(--kc-metin);
+}
+
+.k-input.k-focus,
+.k-picker.k-focus,
+.k-input:focus-within,
+.k-picker:focus-within {
+  border-color: var(--kc-birincil);
+  box-shadow: 0 0 0 3px rgba(11, 94, 215, 0.18);
+}
+
+.k-checkbox:checked,
+.k-checkbox.k-checked {
+  background-color: var(--kc-birincil);
+  border-color: var(--kc-birincil);
+}
+
+.k-progressbar .k-selected,
+.k-progressbar .k-state-selected {
+  background-color: var(--kc-birincil);
+  border-color: var(--kc-birincil);
+}
+
+// ---------------------------------------------------------------- ızgara (Kendo): yoğunluk korunur, yalnız görünüm
+
+.k-grid {
+  border-color: var(--kc-cizgi);
+  border-radius: 6px;
+  color: var(--kc-metin);
+  font-variant-numeric: tabular-nums;
+
+  .k-grid-header,
+  .k-grid-header .k-header,
+  .k-grid-header th.k-header {
+    background: #eef2f7;
+    color: #374151;
+    font-weight: 600;
+    border-color: var(--kc-cizgi);
+  }
+
+  .k-filter-row th,
+  .k-filter-row td {
+    background: #f8fafc;
+  }
+
+  tbody tr.k-alt,
+  tbody tr.k-master-row.k-alt {
+    background: #f8fafc;
+  }
+
+  tbody tr:hover {
+    background: #eaf2fe;
+  }
+
+  tbody tr.k-selected > td,
+  tbody tr.k-state-selected > td,
+  td.k-selected {
+    background-color: #d6e6fd;
+  }
+
+  .k-grid-footer td {
+    background: #eef2f7;
+    font-weight: 700;
+    color: var(--kc-metin);
+  }
+}
+
+
+// ---------------------------------------------------------------- modal pencereler
+
+.modal-content {
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(15, 23, 42, 0.28);
+}
+
+.modal-header {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--kc-cizgi);
+  background: #f8fafc;
+  border-radius: 10px 10px 0 0;
+
+  .modal-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--kc-metin);
+  }
+}
+
+.modal-footer:empty {
+  display: none;
+}
+
+.list-group-item {
+  cursor: pointer;
+
+  &:hover {
+    background: #eaf2fe;
+  }
+}
+
+.table {
+  color: var(--kc-metin);
+
+  thead th {
+    background: #eef2f7;
+    color: #374151;
+    font-weight: 600;
+    border-bottom-width: 1px;
+  }
+}
+
+// ---------------------------------------------------------------- bildirimler (Notiflix) ve onay pencereleri (SweetAlert2)
+
+.notiflix-notify {
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22) !important;
+  font-family: "Poppins", sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 500;
+  line-height: 1.45 !important;
+  border-left: 6px solid rgba(0, 0, 0, 0.22);
+}
+
+// Bildirimler üst çubuktaki bağlantı / kuyruk göstergelerini örtmesin.
+[id^="NotiflixNotifyWrap"] {
+  top: calc(var(--kc-ust-yukseklik) + 8px) !important;
+}
+
+.notiflix-notify-success { background: var(--kc-basari) !important; }
+.notiflix-notify-failure { background: var(--kc-hata) !important; }
+.notiflix-notify-warning { background: #a65a06 !important; }
+.notiflix-notify-info { background: var(--kc-birincil) !important; }
+
+.swal2-popup {
+  font-family: "Poppins", sans-serif;
+  border-radius: 10px !important;
+}
+
+// ---------------------------------------------------------------- giriş ekranı
+
+.auth-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: radial-gradient(circle at 20% 15%, rgba(11, 94, 215, 0.35), transparent 45%), linear-gradient(160deg, var(--kc-lacivert-2) 0%, var(--kc-lacivert) 60%, #0a2240 100%);
+
+  .auth-content {
+    width: 400px;
+    max-width: 100%;
+  }
+
+  .card {
+    border: 0;
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    margin: 0;
+  }
+
+  .card-body {
+    padding: 28px 32px 24px;
+  }
+
+  // Belediye logosu kart içinde sınırlı yükseklikte (logo yüksekliği ne olursa olsun kart taşmaz).
+  img[alt="Kantar Logo"] {
+    display: block;
+    width: auto !important;
+    max-width: 100%;
+    height: 96px;
+    margin: 0 auto 8px;
+    padding-bottom: 0 !important;
+    object-fit: contain;
+  }
+
+  .kc-giris-baslik {
+    margin: 0 0 20px;
+    text-align: center;
+    color: var(--kc-metin);
+    font-size: 18px;
+    font-weight: 600;
+
+    small {
+      display: block;
+      margin-top: 2px;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--kc-soluk);
+    }
+  }
+
+  .form-control,
+  .input-group-text {
+    height: 42px;
+  }
+
+  .btn-block {
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .checkbox label {
+    color: var(--kc-metin);
+    font-weight: 400;
+  }
+}

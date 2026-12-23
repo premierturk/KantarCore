@@ -5,6 +5,7 @@
         <div class="col-md-12">
           <div class="card-body">
             <img [src]="logoSrc" (error)="ds.logoYuklenemedi(logoSrc)" class="w-100 pb-3" alt="Kantar Logo">
+            <h1 class="kc-giris-baslik">HYBS Kantar<small>Kullanıcı girişi</small></h1>
             <ng-container *ngIf="!sms">
               <div class="input-group mb-3">
                 <div class="input-group-prepend">
@@ -37,8 +38,7 @@
                   <label for="checkbox-fill-a1" class="cr"> Giriş bilgilerimi hatırla</label>
                 </div>
               </div>
-              <button class="btn btn-block btn-primary mb-3" style="background-color:#12437a;border-color:white"
-                (click)="giris()" [disabled]="isLoading">
+              <button class="btn btn-block btn-primary mb-3" (click)="giris()" [disabled]="isLoading">
                 Giriş
               </button>
             </ng-container>
@@ -51,8 +51,7 @@
                 <input type="text" class="form-control" placeholder="SMS doğrulama kodu" autocomplete="one-time-code"
                   [(ngModel)]="smsKodu" (keyup.enter)="smsDogrula()">
               </div>
-              <button class="btn btn-block btn-primary mb-2" style="background-color:#12437a;border-color:white"
-                (click)="smsDogrula()" [disabled]="isLoading">
+              <button class="btn btn-block btn-primary mb-2" (click)="smsDogrula()" [disabled]="isLoading">
                 Doğrula
               </button>
               <button class="btn btn-block btn-light mb-2" (click)="smsYeniden()"

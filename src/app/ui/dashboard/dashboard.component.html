@@ -10,15 +10,8 @@
     </div>
     <div class="row p-1">
       <div class="row col-md-6 col-sm-4">
-        <div title="{{ this.formData.IsOffline == true ? 'Offline' : 'Online' }} " [ngStyle]="{
-            'background-color':
-              this.formData.IsOffline == true ? '#fd0707' : '#1ce61c'
-          }" style="
-            margin-left: 2%;
-            width: 4%;
-            border: 1px solid rgb(16, 184, 1);
-            border-radius: 70%;
-          "></div>
+        <div title="{{ this.formData.IsOffline == true ? 'Offline' : 'Online' }} " class="kc-baglanti"
+          [class.kc-baglanti--cevrimdisi]="this.formData.IsOffline == true"></div>
         <div class="col-md-3 vertical-text-center">
           <label class="pt-1 mb-0">Başlangıç Tarihi :</label>
         </div>
@@ -220,7 +213,7 @@
   <app-card id="kantar-panel-card" class="col-md-3 col-sm-12 col-xs-12" [options]="false" [hidHeader]="true"
     style="padding: 0px 5px">
     <div class="modal-body" style="padding: 5px">
-      <div class="mb-2 countdown-wrapper">
+      <div class="mb-2 countdown-wrapper kc-plaka">
         <div class="col">
           <div class="row">
             <label>Plaka</label>
@@ -279,7 +272,7 @@
         </form>
       </div>
 
-      <div *ngIf="!kantarConfig.serbestDokum" class="mb-2 position-relative countdown-wrapper">
+      <div *ngIf="!kantarConfig.serbestDokum" class="mb-2 position-relative countdown-wrapper kc-belge">
         <label>Belge No</label>
         <kendo-textbox class="width" [disabled]="!barkodElleGiris" [size]="'small'" [(ngModel)]="formData.BelgeNo">
         </kendo-textbox>
@@ -287,19 +280,19 @@
           {{ countdown }}
         </div>
       </div>
-      <div class="mb-2">
+      <div class="mb-2 kc-firma">
         <label>Firma</label>
         <kendo-textbox class="width" [size]="'small'" [clearButton]="true" [disabled]="true"
           [(ngModel)]="formData.FirmaAdi">
         </kendo-textbox>
       </div>
-      <div class="mb-2">
-        <label>Dara</label>
-        <kendo-numerictextbox [disabled]="true" [spinners]="false" format="#"
+      <div class="mb-2 kc-deger">
+        <label>Dara <span>kg</span></label>
+        <kendo-numerictextbox class="width" [disabled]="true" [spinners]="false" format="#"
           [(ngModel)]="formData.Dara"></kendo-numerictextbox>
       </div>
-      <div class="mb-2">
-        <label>Tonaj</label>
+      <div class="mb-2 kc-deger kc-deger--tonaj">
+        <label>Tonaj <span>kg</span></label>
         <kendo-numerictextbox [disabled]="true" class="width" format="#" [spinners]="false" format="#"
           [(ngModel)]="formData.Tonaj" placeholder="Tonaj">
         </kendo-numerictextbox>
@@ -319,14 +312,14 @@
           placeholder="Açıklama"></kendo-textarea>
       </div>
     </div>
-    <div class="modal-footer" style="justify-content: space-evenly">
-      <button class="btn btn-success" (click)="save()" [disabled]="
+    <div class="modal-footer kc-panel-alt">
+      <button class="btn btn-success kc-kaydet" (click)="save()" [disabled]="
           formData.FirmaAdi == null ||
           formData.AracId == null ||
           !aracTakipKontrol ||
           isLoading
         ">
-        Kaydet
+        <i class="fas fa-save pr-2"></i>Kaydet
       </button>
       <!-- Görünürlük belediyeye özel sunucu yeteneğidir (GET belediye: daraGuncellemeAcik; eski istemcideki il koşulunun yerine). -->
       <button class="btn btn-warning" (click)="daraGuncelle()" *ngIf="daraGuncellemeAcik && !kantarConfig.serbestDokum"

@@ -1,16 +1,14 @@
-<ul class="navbar-nav ml-auto">
+<ul class="navbar-nav">
   <li>
-    <div class="dropdown drp-user" ngbDropdown placement="auto">
-      <a href="javascript:" ngbDropdownToggle data-toggle="dropdown">
-        <img src="assets/images/user/user.png" class="img-radius wid-40 rounded-circle border border-4 border-light"
-          alt="User-Profile-Image">
+    <div class="dropdown drp-user" ngbDropdown placement="bottom-right">
+      <a href="javascript:" ngbDropdownToggle data-toggle="dropdown" title="Kullanıcı">
+        <i class="feather icon-user"></i>
       </a>
       <div class="dropdown-menu dropdown-menu-right profile-notification" ngbDropdownMenu>
         <div class="pro-head">
-          <img src="assets/images/user/user.png" class="rounded-circle border border-4 border-light"
-            alt="User-Profile-Image">
+          <i class="feather icon-user"></i>
           <span>{{nameLastName}}</span>
-          <a (click)="cikis()" class="dud-logout" title="Logout">
+          <a (click)="cikis()" class="dud-logout" title="Çıkış">
             <i class="feather icon-log-out"></i>
           </a>
         </div>

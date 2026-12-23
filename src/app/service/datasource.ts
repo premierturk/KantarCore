@@ -1,7 +1,6 @@
 import { Injectable } from '@angular/core';
 import httpClient from '../service/http-client';
 import { DialogService } from '@progress/kendo-angular-dialog';
-import { GradientConfig } from '../app-config';
 import * as Notiflix from 'node_modules/notiflix/dist/notiflix-3.2.6.min.js';
 import { Router } from '@angular/router';
 import { AppNetworkStatus } from '../network-status';
@@ -120,13 +119,11 @@ export interface KantarBelediye {
   providedIn: 'root',
 })
 export class DataSource {
-  public gradientConfig: any;
   router: Router;
   public loading: boolean;
   private yenileme: Promise<void> | null = null;
 
   constructor(private dialogService: DialogService, private rout: Router, private kantarConfig: KantarConfig) {
-    this.gradientConfig = GradientConfig.config;
     this.router = rout;
     Notiflix.Notify.init({
       showOnlyTheLastOne: true,

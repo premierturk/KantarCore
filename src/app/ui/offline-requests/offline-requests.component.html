@@ -28,7 +28,8 @@
         <div *ngIf="gorunum === 'kuyruk'" data-testid="kuyruk-liste">
             <div *ngIf="satirlar.length === 0" class="text-muted small">Bekleyen kayıt yok.</div>
             <div *ngIf="satirlar.length > 0" style="max-height: 300px; overflow-y: auto">
-                <table class="table table-sm table-bordered mb-1 small">
+                <table class="table table-sm table-bordered mb-1 small kc-tablo">
+                    <colgroup><col style="width: 88px"><col style="width: 72px"><col style="width: 170px"><col style="width: 130px"><col style="width: 128px"><col></colgroup>
                     <thead>
                         <tr><th></th><th>Tür</th><th>Plaka</th><th>Belge No</th><th>İşlem Tarihi</th><th>Son Sonuç</th></tr>
                     </thead>
@@ -43,7 +44,7 @@
                                 <span *ngIf="s.kayit?.yetkiDogrulanamadi" class="badge badge-danger" data-testid="kuyruk-satir-yetki">Yetki doğrulanamadı</span></td>
                             <td>{{ s.belgeNo }}</td>
                             <td class="text-nowrap">{{ tarih(s.tarih) }}</td>
-                            <td style="white-space: normal; min-width: 200px">{{ s.sonuc }}</td>
+                            <td class="kc-sonuc">{{ s.sonuc }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -73,7 +74,8 @@
             <div *ngIf="arsivBozukSatir > 0" class="text-warning small">Arşiv dosyasında okunamayan {{ arsivBozukSatir }} satır var (dosyada korunuyor).</div>
             <div *ngIf="!arsivMesaji && arsivKayitlari.length === 0" class="text-muted small">Arşivde kayıt yok.</div>
             <div *ngIf="arsivKayitlari.length > 0" style="max-height: 300px; overflow-y: auto">
-                <table class="table table-sm table-bordered mb-1 small">
+                <table class="table table-sm table-bordered mb-1 small kc-tablo">
+                    <colgroup><col style="width: 128px"><col style="width: 100px"><col style="width: 120px"><col style="width: 128px"><col><col style="width: 110px"><col></colgroup>
                     <thead>
                         <tr><th>Arşiv Tarihi</th><th>Plaka</th><th>Belge No</th><th>İşlem Tarihi</th><th>Sunucu Reddi</th><th>Onaylayan</th><th>Gerekçe</th></tr>
                     </thead>
@@ -83,9 +85,9 @@
                             <td>{{ a.plaka }}</td>
                             <td>{{ a.belgeNo }}</td>
                             <td class="text-nowrap">{{ tarih(a.islemTarihi) }}</td>
-                            <td style="white-space: normal">{{ a.ret?.durum }}: {{ a.ret?.mesaj }}</td>
+                            <td class="kc-sonuc">{{ a.ret?.durum }}: {{ a.ret?.mesaj }}</td>
                             <td>{{ a.onaylayan?.kullaniciAdi }}</td>
-                            <td style="white-space: normal; min-width: 160px">{{ a.gerekce }}</td>
+                            <td class="kc-sonuc">{{ a.gerekce }}</td>
                         </tr>
                     </tbody>
                 </table>

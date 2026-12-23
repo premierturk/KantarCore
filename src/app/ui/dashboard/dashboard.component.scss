@@ -1,34 +1,64 @@
 .card-body {
-    padding: 5px !important;
+    padding: 8px !important;
 }
 
 kendo-grid-column {
     white-space: nowrap;
 }
 
-.vertical-text-center{
+.vertical-text-center {
     display: flex;
     justify-content: center;
     align-items: center;
 }
-.excel-btn:hover{
+
+.excel-btn {
     color: white;
-    background-color: #025b32;
-    border-color: #045d33;
-}
-.excel-btn{
-    color: white;
-    background-color: #058b4d;
-    border-color: #058b4d;
+    background-color: #15803d;
+    border-color: #15803d;
 }
 
-.k-grid tr.localData {
-    background-color: #fce28f !important;
-} 
-::ng-deep .k-grid tr.offline  {
-    background-color:rgb(240, 42, 42) !important;
+.excel-btn:hover {
     color: white;
-} 
+    background-color: #116932;
+    border-color: #116932;
+}
+
+// Bağlantı göstergesi (yerleşim değişmez; ayrıntı üst çubukta).
+.kc-baglanti {
+    align-self: center;
+    margin-left: 2%;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #16a34a;
+    box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18);
+}
+
+.kc-baglanti--cevrimdisi {
+    background: #c62828;
+    box-shadow: 0 0 0 4px rgba(198, 40, 40, 0.22);
+}
+
+// Izgara satır durumları: çevrimdışı / bekleyen kayıt (kırmızı), yerel kayıt (sarı). Satır yüksekliği değişmez.
+.k-grid tr.localData {
+    background-color: #fff4d6 !important;
+}
+
+::ng-deep .k-grid tr.offline {
+    background-color: #fdecec !important;
+    color: #8f1d1d;
+    font-weight: 500;
+}
+
+::ng-deep .k-grid tr.offline > td:first-child {
+    box-shadow: inset 4px 0 0 #c62828;
+}
+
+::ng-deep .k-grid tr.offline:hover {
+    background-color: #fbdcdc !important;
+}
+
 .k-i-loading {
     position: absolute;
     top: 0;
@@ -36,11 +66,11 @@ kendo-grid-column {
     right: 0;
     bottom: 0;
     font-size: 64px;
-    background-color: rgba(255, 255, 255, 0.3);
-    color: #ff6757;
-  }
-  
-  .countdown-wrapper {
+    background-color: rgba(255, 255, 255, 0.35);
+    color: #0b5ed7;
+}
+
+.countdown-wrapper {
     position: relative;
     display: inline-block;
     width: 100%;
@@ -49,17 +79,117 @@ kendo-grid-column {
 .countdown-badge {
     position: absolute;
     top: 75%;
-    right: 5px; 
+    right: 5px;
     transform: translateY(-50%);
     background-color: white;
-    border:1px solid green;
-    color: green;
+    border: 1px solid #15803d;
+    color: #15803d;
     border-radius: 50%;
     width: 24px;
     height: 24px;
     font-size: 12px;
+    font-weight: 600;
     text-align: center;
-    line-height: 24px;
+    line-height: 22px;
     pointer-events: none;
     z-index: 2;
+}
+
+// ---------------------------------------------------------------- kantar paneli: plaka, dara, tonaj okunaklı
+
+#kantar-panel-card label {
+    margin-bottom: 2px;
+    font-size: 13px;
+    color: #4b5563;
+
+    span {
+        font-weight: 400;
+        color: #9ca3af;
+    }
+}
+
+// Yalnız seçili değer alanı büyür; açılır liste öğeleri (sanal kaydırma 28 px) değişmez.
+.kc-plaka ::ng-deep kendo-dropdownlist.k-dropdownlist {
+    height: 48px;
+    background: #fff;
+    border: 2px solid #94a3b8;
+
+    > .k-input-inner {
+        font-family: "Consolas", "Cascadia Mono", "Roboto Mono", monospace;
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        color: #0f172a;
+    }
+}
+
+.kc-plaka ::ng-deep kendo-dropdownlist.k-dropdownlist.k-disabled {
+    opacity: 1;
+    background: #eef2f7;
+}
+
+.kc-plaka .countdown-badge {
+    top: auto;
+    bottom: 12px;
+    right: 44px;
+    transform: none;
+}
+
+.kc-belge ::ng-deep kendo-textbox > .k-input-inner {
+    font-family: "Consolas", "Cascadia Mono", "Roboto Mono", monospace;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.kc-firma ::ng-deep kendo-textbox.k-disabled,
+.kc-deger ::ng-deep kendo-numerictextbox.k-disabled {
+    opacity: 1;
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.kc-firma ::ng-deep kendo-textbox > .k-input-inner {
+    font-weight: 600;
+}
+
+.kc-deger ::ng-deep kendo-numerictextbox {
+    height: 52px;
+    border: 2px solid #cbd5e1;
+
+    > .k-input-inner {
+        text-align: right;
+        font-family: "Consolas", "Cascadia Mono", "Roboto Mono", monospace;
+        font-size: 30px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: #0f172a;
+    }
+}
+
+.kc-deger--tonaj ::ng-deep kendo-numerictextbox {
+    border-color: #0f2f57;
+    background: #f0f6ff !important;
+
+    > .k-input-inner {
+        color: #0f2f57;
+    }
+}
+
+.kc-panel-alt {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 6px 6px;
+    border-top: 1px solid #e5e7eb;
+
+    > * {
+        margin: 0;
+    }
+}
+
+.kc-kaydet {
+    height: 52px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
 }

@@ -13,6 +13,8 @@ export interface KuyrukSayilari {
   eski: number;
   /** Yeni sürüm kayıtlarından sonucu belirsiz olanlar (5b): otomatik gönderilmez, operatör kontrol eder. */
   belirsiz: number;
+  /** Yalnız gösterim (üst çubuk): gönderim yetkisi bu oturumda doğrulanamayan yeni sürüm kayıtları (İG-K23). */
+  yetkiDogrulanamadi: number;
 }
 
 export function kuyrukSayilari(): KuyrukSayilari {
@@ -22,11 +24,12 @@ export function kuyrukSayilari(): KuyrukSayilari {
     liste = Array.isArray(l) ? l.filter((x) => x != null) : [];
   } catch {
     // Okunamayan kuyruk boş sayılmaz: kayıt kaybını önlemek için dolu kabul edilir.
-    return { toplam: 1, yeni: 0, eski: 1, belirsiz: 0 };
+    return { toplam: 1, yeni: 0, eski: 1, belirsiz: 0, yetkiDogrulanamadi: 0 };
   }
   const yeni = liste.filter((x) => x.v === 2).length;
   const belirsiz = liste.filter((x) => x.v === 2 && x.belirsiz).length;
-  return { toplam: liste.length, yeni, eski: liste.length - yeni, belirsiz };
+  const yetkiDogrulanamadi = liste.filter((x) => x.v === 2 && x.yetkiDogrulanamadi).length;
+  return { toplam: liste.length, yeni, eski: liste.length - yeni, belirsiz, yetkiDogrulanamadi };
 }
 
 /** Bekleyen kayıt sayısını ana sürece bildirir (Electron dışında etkisiz). */

@@ -1,0 +1,29 @@
+// Bekleyen kayıtlar / arşiv tabloları: sütunlar pencereye sığar (yatay kaydırma yok), "Son Sonuç" satır içinde kaydırılır.
+.kc-tablo {
+    table-layout: fixed;
+    width: 100%;
+
+    th,
+    td {
+        vertical-align: top;
+        overflow-wrap: anywhere;
+    }
+
+    th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .badge {
+        white-space: normal;
+        text-align: left;
+    }
+}
+
+.kc-sonuc {
+    white-space: normal;
+}

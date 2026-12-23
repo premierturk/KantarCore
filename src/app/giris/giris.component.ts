@@ -2,7 +2,6 @@ import { Component, OnDestroy } from '@angular/core';
 import { Router } from '@angular/router';
 import * as Notiflix from 'node_modules/notiflix/dist/notiflix-3.2.6.min.js';
 import { DataSource } from '../service/datasource';
-import { GradientConfig } from '../app-config';
 import { KantarConfig } from '../helper/kantar-config';
 import { Oturum } from '../service/oturum';
 import { AppComponent } from '../app.component';
@@ -18,7 +17,6 @@ import { EskiKuyruk } from '../service/eski-kuyruk';
   styleUrls: ['./giris.component.scss']
 })
 export class GirisComponent implements OnDestroy {
-  public gradientConfig: any;
   public remember: boolean = false;
 
   constructor(
@@ -26,9 +24,7 @@ export class GirisComponent implements OnDestroy {
     private router: Router,
     public kantarConfig: KantarConfig,
     private eskiKuyruk: EskiKuyruk
-  ) {
-    this.gradientConfig = GradientConfig.config;
-  }
+  ) { }
 
   private getLoginInfo() {
     var info = window.localStorage.getItem("login");

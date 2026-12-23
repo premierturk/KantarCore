@@ -1,7 +1,5 @@
-import { Component, DoCheck, OnInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { NgbDropdownConfig } from '@ng-bootstrap/ng-bootstrap';
-import { animate, style, transition, trigger } from '@angular/animations';
-import { GradientConfig } from '../../../../../app-config';
 import { Router } from '@angular/router';
 import { DataSource } from '../../../../../service/datasource';
 import { Oturum } from '../../../../../service/oturum';
@@ -10,37 +8,14 @@ import { Oturum } from '../../../../../service/oturum';
   selector: 'app-nav-right',
   templateUrl: './nav-right.component.html',
   styleUrls: ['./nav-right.component.scss'],
-  providers: [NgbDropdownConfig],
-  animations: [
-    trigger('slideInOutLeft', [
-      transition(':enter', [
-        style({ transform: 'translateX(100%)' }),
-        animate('300ms ease-in', style({ transform: 'translateX(0%)' }))
-      ]),
-      transition(':leave', [
-        animate('300ms ease-in', style({ transform: 'translateX(100%)' }))
-      ])
-    ]),
-    trigger('slideInOutRight', [
-      transition(':enter', [
-        style({ transform: 'translateX(-100%)' }),
-        animate('300ms ease-in', style({ transform: 'translateX(0%)' }))
-      ]),
-      transition(':leave', [
-        animate('300ms ease-in', style({ transform: 'translateX(-100%)' }))
-      ])
-    ])
-  ]
+  providers: [NgbDropdownConfig]
 })
-export class NavRightComponent implements OnInit, DoCheck {
-  public gradientConfig: any;
+export class NavRightComponent implements OnInit {
   public nameLastName: string;
   constructor(
     private router: Router,
     private ds: DataSource,
-  ) {
-    this.gradientConfig = GradientConfig.config;
-  }
+  ) { }
 
   ngOnInit() {
     this.nameLastName = Oturum.get()?.adSoyad ?? '';
@@ -50,13 +25,5 @@ export class NavRightComponent implements OnInit, DoCheck {
   async cikis() {
     await this.ds.cikis();
     this.router.navigate(["/giris"]);
-  }
-
-  ngDoCheck() {
-    if (document.querySelector('body').classList.contains('elite-rtl')) {
-      this.gradientConfig['rtl-layout'] = true;
-    } else {
-      this.gradientConfig['rtl-layout'] = false;
-    }
   }
 }

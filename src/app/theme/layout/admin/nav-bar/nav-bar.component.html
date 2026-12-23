@@ -1,13 +1,20 @@
-<div class="container"
-  *ngIf="this.gradientConfig.layout === 'horizontal' && this.gradientConfig.subLayout === 'horizontal-2'; else mainHeader">
-  <ng-container *ngTemplateOutlet="mainHeader"></ng-container>
+<div class="kc-ust-marka">
+  <img style="height: 50px;" [src]="logoSrc" (error)="ds.logoYuklenemedi(logoSrc)">
+  <div class="kc-ust-baslik">
+    <span>HYBS Kantar</span>
+    <small *ngIf="kantarConfig.kantarAdi">{{ kantarConfig.kantarAdi }}</small>
+  </div>
 </div>
-<ng-template #mainHeader>
-  <div class="m-header" style="width: 18%;">
-    <img style="height: 50px;" [src]="logoSrc" (error)="ds.logoYuklenemedi(logoSrc)">
-  </div>
-  <div class="collapse navbar-collapse" [style.display]="this.collapseStyle">
-    <app-nav-left class="mr-auto"></app-nav-left>
-    <app-nav-right class="ml-auto"></app-nav-right>
-  </div>
-</ng-template>
+<!-- Bağlantı ve bekleyen kayıt göstergeleri: yalnız bilgi (odaklanmaz; klavye sırası değişmez). Ayrıntı: Bekleyen Kayıtlar penceresi. -->
+<div class="kc-ust-durum" data-testid="ust-durum">
+  <span class="kc-durum" [class.kc-durum--cevrimdisi]="cevrimdisi" data-testid="ust-baglanti">
+    <i class="kc-durum-nokta"></i>{{ cevrimdisi ? 'Çevrimdışı' : 'Çevrimiçi' }}
+  </span>
+  <span class="kc-sayac" [class.kc-sayac--var]="kuyruk.toplam > 0" title="Sunucuya gönderilmeyi bekleyen kayıtlar"
+    data-testid="ust-bekleyen">Bekleyen <b>{{ kuyruk.toplam }}</b></span>
+  <span *ngIf="kuyruk.belirsiz > 0" class="kc-sayac kc-sayac--uyari" title="Sonucu belirsiz kayıtlar: Kontrol Et ile doğrulanır"
+    data-testid="ust-belirsiz">Belirsiz <b>{{ kuyruk.belirsiz }}</b></span>
+  <span *ngIf="kuyruk.yetkiDogrulanamadi > 0" class="kc-sayac kc-sayac--hata" title="Gönderim yetkisi bu oturumda doğrulanamayan kayıtlar"
+    data-testid="ust-yetki">Yetki doğrulanamadı <b>{{ kuyruk.yetkiDogrulanamadi }}</b></span>
+</div>
+<app-nav-right></app-nav-right>
