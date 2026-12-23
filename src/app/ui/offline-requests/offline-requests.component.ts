@@ -2,7 +2,10 @@ import { ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output } fro
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { LabelSettings, ProgressBarAnimation } from '@progress/kendo-angular-progressbar';
 import { ElectronService } from 'ngx-electron';
+import * as moment from 'moment';
+import * as Notiflix from 'node_modules/notiflix/dist/notiflix-3.2.6.min.js';
 import { ButtonType, DataSource } from 'src/app/service/datasource';
+import { GEREKCE_EN_AZ, KuyrukArsivi } from 'src/app/service/kuyruk-arsivi';
 
 @Component({
   selector: 'app-offline-requests',
@@ -11,12 +14,17 @@ import { ButtonType, DataSource } from 'src/app/service/datasource';
 })
 export class OfflineRequestsComponent implements OnInit {
   static componentInstance: any;
+  /** Bir sonraki açılışın kipi: "liste" gönderim yapmadan bekleyen kayıtları ve arşivi gösterir (ana ekrandan açılır). */
+  static sonrakiKip: 'gonder' | 'liste' = 'gonder';
   constructor(
     private _electronService: ElectronService,
     public activeModal: NgbActiveModal,
     private ref: ChangeDetectorRef,
-    private ds: DataSource,) {
+    private ds: DataSource,
+    private arsiv: KuyrukArsivi,) {
     OfflineRequestsComponent.componentInstance = this;
+    this.kip = OfflineRequestsComponent.sonrakiKip;
+    OfflineRequestsComponent.sonrakiKip = 'gonder';
   }
   @Output() result: EventEmitter<any> = new EventEmitter();
   public list: any[] = [];
@@ -30,6 +38,21 @@ export class OfflineRequestsComponent implements OnInit {
   /** Kalanlardan sonucu belirsiz olanlar (otomatik gönderilmez). */
   public belirsiz: number = 0;
 
+  public kip: 'gonder' | 'liste' = 'gonder';
+  /** İG-K18: bekleyen kayıtlar ya da arşiv görünümü. */
+  public gorunum: 'kuyruk' | 'arsiv' = 'kuyruk';
+  public satirlar: any[] = [];
+  public arsivKayitlari: any[] = [];
+  public arsivBozukSatir = 0;
+  public arsivMesaji: string | null = null;
+  /** Arşiv onayı beklenen satır. */
+  public onaySatiri: any = null;
+  public gerekce = '';
+  public onayHatasi: string | null = null;
+  public onaylayanAdi = '';
+  public islemde = false;
+  public readonly GEREKCE_EN_AZ = GEREKCE_EN_AZ;
+
   public label: LabelSettings = {
     format: (value: number): string => {
       return `%${value.toFixed(2)}`;
@@ -38,6 +61,11 @@ export class OfflineRequestsComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    if (this.kip === 'liste') {
+      this.finished = true;
+      this.yenile();
+      return;
+    }
     this.main();
   }
 
@@ -55,14 +83,96 @@ export class OfflineRequestsComponent implements OnInit {
       const res = await this.ds.kuyrukKaydiGonder(request);
       // HTTP yanıtı alındıysa (ret, 5xx) sunucu dönüş yoklaması kaydı yeniden denemez (pencere döngüsü olmasın); yalnız bağlantı
       // hatasında yoklama sunucu dönünce yeniden dener. Mevcut tetikler (çevrimiçi olayı, giriş, açılış) her durumda dener.
-      this.ds.kuyrukSonucuYaz(request, res.success, res.mesaj, !!res.status);
+      // Kalıcı iş kuralı reddi kayda arşivlenebilir olarak işaretlenir (İG-K18).
+      this.ds.kuyrukSonucuYaz(request, res.success, res.mesaj, !!res.status, res);
       this.percent = ((i + 1) / this.list.length) * 100;
       if (!res.success && res.status === 401) break;
     }
-    this.kalan = this.ds.kuyruk().length;
-    this.belirsiz = this.ds.kuyruk().filter((x) => x && x.v === 2 && x.belirsiz).length;
     this.percent = 100;
     this.finished = true;
+    this.yenile();
+  }
+
+  /** Kuyruk sayıları ve satırları güncel kuyruktan yeniden okunur. */
+  private yenile() {
+    const kuyruk = this.ds.kuyruk();
+    this.kalan = kuyruk.length;
+    this.belirsiz = kuyruk.filter((x) => x && x.v === 2 && x.belirsiz).length;
+    this.satirlar = this.arsiv.kuyrukSatirlari();
+  }
+
+  public tarih(t: any): string {
+    if (!t) return '';
+    // Önceki sürüm kayıtlarında işlem tarihi metindir ("GG.AA.YYYY SS:dd"); olduğu gibi gösterilir.
+    if (typeof t === 'string' && /^\d{2}\.\d{2}\.\d{4}/.test(t)) return t;
+    return moment(t).format('DD.MM.yyyy HH:mm');
+  }
+
+  public async gorunumSec(g: 'kuyruk' | 'arsiv') {
+    this.gorunum = g;
+    this.arsivleVazgec();
+    if (g === 'kuyruk') {
+      this.yenile();
+      return;
+    }
+    const r = await this.arsiv.oku();
+    this.arsivKayitlari = [...r.kayitlar].reverse();
+    this.arsivBozukSatir = r.bozukSatir ?? 0;
+    this.arsivMesaji = r.ok ? null : r.mesaj;
+    this.ref.detectChanges();
+  }
+
+  /** Arşivle: önce onaylayan oturum denetlenir, sonra gerekçe ve onay paneli açılır. */
+  public arsivleBaslat(satir: any) {
+    const { oturum, neden } = this.arsiv.onaylayan();
+    if (!oturum) {
+      Notiflix.Notify.failure(neden);
+      return;
+    }
+    this.onaylayanAdi = oturum.adSoyad ? `${oturum.kullaniciAdi} (${oturum.adSoyad})` : oturum.kullaniciAdi;
+    this.onaySatiri = satir;
+    this.gerekce = '';
+    this.onayHatasi = null;
+    setTimeout(() => (document.querySelector('[data-testid="kuyruk-arsiv-gerekce"]') as HTMLElement)?.focus(), 0);
+  }
+
+  public arsivleVazgec() {
+    this.onaySatiri = null;
+    this.gerekce = '';
+    this.onayHatasi = null;
+  }
+
+  public async arsivleOnayla() {
+    if (!this.onaySatiri || this.islemde) return;
+    if (this.gerekce.trim().length < GEREKCE_EN_AZ) {
+      this.onayHatasi = `Gerekçe en az ${GEREKCE_EN_AZ} karakter olmalıdır.`;
+      return;
+    }
+    this.islemde = true;
+    try {
+      const r = await this.arsiv.arsivle(this.onaySatiri.kayit, this.gerekce);
+      if (!r.ok) {
+        this.onayHatasi = r.mesaj;
+        return;
+      }
+      Notiflix.Notify.success('Kayıt arşivlendi ve bekleyen kayıtlardan çıkarıldı.');
+      this.arsivleVazgec();
+      this.yenile();
+    } finally {
+      this.islemde = false;
+      this.ref.detectChanges();
+    }
+  }
+
+  public async disaAktar() {
+    const r = await this.arsiv.disaAktar();
+    if (r.ok) Notiflix.Notify.success(`${r.kayitSayisi} arşiv kaydı dışa aktarıldı.`);
+    else if (!r.iptal) Notiflix.Notify.failure(r.mesaj ?? 'Arşiv dışa aktarılamadı.');
+  }
+
+  /** Gerekçe alanındaki tuşlar ana ekranın barkod dinleyicisine (window keydown) ulaşmaz. */
+  public tusYalit(e: KeyboardEvent) {
+    e.stopPropagation();
   }
 
   public close() {

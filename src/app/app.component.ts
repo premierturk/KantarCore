@@ -118,6 +118,25 @@ export class AppComponent implements OnInit {
     }
   }
 
+  /**
+   * İG-K18: bekleyen kayıtlar ve arşiv penceresi (gönderim yapmadan; ana ekrandan). Açıkken otomatik gönderim penceresi açılmaz
+   * (arşivleme ile gönderim aynı kaydı aynı anda işlemesin). Kapanınca, kuyruk boşaldıysa indirilmiş güncelleme yeniden sunulur.
+   */
+  kuyrukPenceresiAc(): Promise<void> {
+    if (this.kuyrukGonderiliyor) {
+      Notiflix.Notify.info('Bekleyen kayıtlar gönderiliyor; gönderim bitince tekrar deneyiniz.');
+      return Promise.resolve();
+    }
+    this.kuyrukGonderiliyor = true;
+    OfflineRequestsComponent.sonrakiKip = 'liste';
+    const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent);
+    const bitti = () => {
+      this.kuyrukGonderiliyor = false;
+      setTimeout(() => this.guncellemeyiYenidenSun(), 1000);
+    };
+    return modalRef.result.then(bitti, bitti);
+  }
+
   /** İndirilmiş ama kuyruk nedeniyle kurulmamış güncelleme, kuyruk boşalınca kurulum penceresiyle yeniden sunulur. */
   private guncellemeyiYenidenSun() {
     if (!this.guncellemeIndirildi || kuyrukSayilari().toplam > 0) return;

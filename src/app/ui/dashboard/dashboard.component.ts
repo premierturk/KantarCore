@@ -42,6 +42,7 @@ import {
 } from 'src/app/service/kantar-sozlesme';
 import { Oturum } from 'src/app/service/oturum';
 import { EskiKuyruk } from 'src/app/service/eski-kuyruk';
+import { AppComponent } from 'src/app/app.component';
 
 let lastTagValue: string = '';
 let lastTagTimeVal: number = 0;
@@ -1554,6 +1555,12 @@ export class DashboardComponent implements OnInit {
       this.SpeedTest();
       this.initializeFormData();
     }
+  }
+
+  /** İG-K18: bekleyen kayıtlar / arşiv penceresi; kapanınca ızgara güncellenir (arşivlenen kayıt listeden çıkar). */
+  async kuyrukPenceresi() {
+    await AppComponent.componentInstance?.kuyrukPenceresiAc();
+    this.BindGrid();
   }
 
   /**

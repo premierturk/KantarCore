@@ -13,6 +13,7 @@ const {
 } = require("./electron-helpers/ayarlar/ayarlarMenu");
 const AppFiles = require("./electron-helpers/app-files");
 const CameraCapture = require("./electron-helpers/camera-capture");
+const KuyrukArsivi = require("./electron-helpers/kuyruk-arsivi");
 // var ping = require("ping");
 let mainWindow;
 
@@ -256,6 +257,9 @@ ipcMain.on("kantarConfig", AppConfig.update);
 ipcMain.on("antenRestart", AntenTcp.antenRestart);
 
 ipcMain.on("capture-cameras", CameraCapture.captureCameras);
+
+// İG-K18: kalıcı reddedilmiş kuyruk kayıtlarının arşivi (userData, yalnız ekleme; dışa aktarım).
+KuyrukArsivi.kaydet(ipcMain);
 
 ipcMain.on("tcprestart", AntenTcp.connectToHopland);
 

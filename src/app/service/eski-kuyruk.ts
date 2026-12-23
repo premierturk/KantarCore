@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import axios from 'axios';
 import { KantarConfig } from '../helper/kantar-config';
 import { AppNetworkStatus } from '../network-status';
-import { kuyrukDurumunuBildir } from './kuyruk-durumu';
+import { KaliciRet, kaliciRetBilgisi, kuyrukDurumunuBildir } from './kuyruk-durumu';
 
 /**
  * GEÇİCİ GEÇİŞ KODU — sunucudaki eski (Legacy) kantar uçları kaldırılınca bu dosya ve çağrıları silinir.
@@ -162,7 +162,8 @@ export class EskiKuyruk {
         }
       } catch (err) {
         const status = err?.response?.status;
-        this.guncelle(anahtar, null, EskiKuyruk.mesaj(err));
+        // İG-K18: sunucunun kendi mesajıyla verdiği kalıcı iş kuralı reddi (eski uçlar: 400 + metin gövde) kayda işaretlenir.
+        this.guncelle(anahtar, null, EskiKuyruk.mesaj(err), kaliciRetBilgisi(status, EskiKuyruk.sunucuMesaji(err)));
         if (!err?.response || status === 401 || status === 429) {
           hata = !err?.response
             ? 'Sunucuya ulaşılamadı; önceki sürüm kayıtlarının gönderimi durdu.'
@@ -174,15 +175,22 @@ export class EskiKuyruk {
     return { gonderilen, kalan: this.sayi(), hata };
   }
 
-  /** Kaydı kuyrukta bulur (içerikle; yeni kayıtların sırası korunur) ve siler ya da sonuç mesajını yazar. */
-  private guncelle(anahtar: string, islem: 'sil' | null, mesaj?: string) {
+  /**
+   * Kaydı kuyrukta bulur (içerikle; yeni kayıtların sırası korunur) ve siler ya da sonuç mesajını yazar. Kalıcı ret işareti
+   * (kaliciRet, İG-K18) kaydın üst düzeyindedir (gönderilen "data" gövdesine girmez); başka her sonuçta kaldırılır.
+   */
+  private guncelle(anahtar: string, islem: 'sil' | null, mesaj?: string, kaliciRet: KaliciRet | null = null) {
     const liste = this.kuyruk();
     const i = liste.findIndex((x) => EskiKuyruk.eskiMi(x) && JSON.stringify(x) === anahtar);
     if (i < 0) return;
     if (islem === 'sil') liste.splice(i, 1);
-    else if (mesaj) {
-      if (liste[i].data && typeof liste[i].data === 'object') liste[i].data.sonuc = mesaj;
-      else liste[i].sonuc = mesaj;
+    else {
+      if (mesaj) {
+        if (liste[i].data && typeof liste[i].data === 'object') liste[i].data.sonuc = mesaj;
+        else liste[i].sonuc = mesaj;
+      }
+      if (kaliciRet) liste[i].kaliciRet = kaliciRet;
+      else delete liste[i].kaliciRet;
     }
     window.localStorage.setItem(KUYRUK, JSON.stringify(liste));
     kuyrukDurumunuBildir();
@@ -193,6 +201,17 @@ export class EskiKuyruk {
     if (typeof url !== 'string') return null;
     const i = url.toLowerCase().indexOf('/api/');
     return i < 0 ? null : `${kok}/${url.substring(i + 5)}`;
+  }
+
+  /** Sunucunun kendi hata metni (metin gövde ya da mesaj alanı); yoksa null. */
+  private static sunucuMesaji(err: any): string | null {
+    const d = err?.response?.data;
+    if (typeof d === 'string' && d.trim()) return d.length > 300 ? d.substring(0, 300) : d;
+    if (d && typeof d === 'object') {
+      const m = d.errorMessage ?? d.Message ?? d.message ?? d.error_description;
+      if (typeof m === 'string' && m.trim()) return m;
+    }
+    return null;
   }
 
   private static mesaj(err: any): string {

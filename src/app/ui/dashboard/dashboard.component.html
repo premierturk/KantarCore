@@ -38,6 +38,11 @@
       <button class="p-0 pl-1 pr-1 btn btn-primary" (click)="BindGrid()">
         <i class="fa-redo far fas"></i>
       </button>
+      <!-- İG-K18: bekleyen kayıtlar ve kuyruk arşivi (gönderim yapmaz). -->
+      <button class="p-0 pl-1 pr-1 ml-1 btn btn-secondary" title="Bekleyen Kayıtlar / Arşiv" (click)="kuyrukPenceresi()"
+        data-testid="kuyruk-arsiv-ac">
+        <i class="fas fa-inbox"></i>
+      </button>
     </div>
     <hr class="mt-2 mb-2" />
     <div class="d-flex justify-content-evenly m-0 pb-2 pt-1">

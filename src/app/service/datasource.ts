@@ -9,7 +9,7 @@ import * as moment from 'moment';
 import { KantarConfig, VARSAYILAN_LOGO } from '../helper/kantar-config';
 import { Oturum } from './oturum';
 import { KANTAR_API_YOLU, aracGorunumu, atikCinsiGorunumu, ayniKimlik, guidMi, kimlik, raporSatiriGorunumu } from './kantar-sozlesme';
-import { kuyrukDurumunuBildir } from './kuyruk-durumu';
+import { kaliciRetBilgisi, kuyrukDurumunuBildir } from './kuyruk-durumu';
 
 /** HYBSCORE api/kantar-core/v1 çağrısının sonucu. data: yanıt zarfındaki "model" (204'te null). */
 export interface ApiSonuc<T = any> {
@@ -27,6 +27,8 @@ export interface ApiSonuc<T = any> {
   kuyrukHatasi?: boolean;
   /** İstemci zaman aşımı (istek gönderilmiş olabilir). */
   zamanAsimi?: boolean;
+  /** Sunucunun kendi hata mesajı (yanıt zarfındaki errorMessage ya da metin gövde); yoksa boş. */
+  sunucuMesaji?: string;
 }
 
 /**
@@ -172,7 +174,7 @@ export class DataSource {
       mesaj = sunucuMesaji || `Sunucu hatası (${status}).`;
     }
     if (!s.sessiz) Notiflix.Notify.failure(mesaj);
-    return { success: false, status, mesaj, ag: !err?.response, zamanAsimi: !err?.response && err?.code === 'ECONNABORTED' };
+    return { success: false, status, mesaj, ag: !err?.response, zamanAsimi: !err?.response && err?.code === 'ECONNABORTED', sunucuMesaji: sunucuMesaji ?? undefined };
   }
 
   get<T = any>(yol: string, params?: any, sessiz = false) {
@@ -480,8 +482,10 @@ export class DataSource {
   /**
    * Gönderim sonucunu güncel kuyruğa uygular (başka akış kuyruğu bu arada değiştirmiş olabilir): başarıda kayıt çıkar,
    * hatada sonuç mesajı yazılır. Kayıt bulunamazsa bir şey yapılmaz.
+   * sonuc: gönderimin sonucu; kalıcı iş kuralı reddiyse kayda arşivlenebilirlik işareti (kaliciRet, İG-K18) yazılır, başka her
+   * sonuçta kaldırılır. Sonucu belirsiz kayıtta işaret yalnız mutabakat "bulunamadı" sonrasındaki açık yeniden gönderimde yazılır.
    */
-  kuyrukSonucuYaz(kayit: any, basarili: boolean, mesaj?: string, sunucuYaniti = false) {
+  kuyrukSonucuYaz(kayit: any, basarili: boolean, mesaj?: string, sunucuYaniti = false, sonuc?: ApiSonuc) {
     const liste = this.kuyruk();
     const i = this.kuyrukSirasi(liste, kayit);
     if (i < 0) return;
@@ -493,6 +497,9 @@ export class DataSource {
       // mevcut tetikler (çevrimiçi olayı, giriş, açılış) aynen sürer.
       if (sunucuYaniti) liste[i].sunucuYaniti = true;
       else delete liste[i].sunucuYaniti;
+      const ret = sonuc ? kaliciRetBilgisi(sonuc.status, sonuc.sunucuMesaji) : null;
+      if (ret && (!liste[i].belirsiz || liste[i].mutabakat?.durum === 'bulunamadi')) liste[i].kaliciRet = ret;
+      else delete liste[i].kaliciRet;
     }
     this.kuyrukYaz(liste);
   }
@@ -554,7 +561,16 @@ export class DataSource {
     });
     const brut = (s: any) => (Number(s.Tonaj) || 0) + (Number(s.Dara) || 0);
     const satir = adaylar.find((s) => brut(s) === Number(g.tonaj)) ?? adaylar[0];
-    if (!satir) return { durum: 'bulunamadi' };
+    if (!satir) {
+      // İG-K18: belirsiz kayıt ancak bu kontrolden sonra yapılan açık yeniden gönderim kalıcı ret alırsa arşivlenebilir.
+      const liste = this.kuyruk();
+      const i = this.kuyrukSirasi(liste, kayit);
+      if (i >= 0) {
+        liste[i].mutabakat = { durum: 'bulunamadi', zaman: new Date().toISOString() };
+        this.kuyrukYaz(liste);
+      }
+      return { durum: 'bulunamadi' };
+    }
     this.kuyrukSonucuYaz(kayit, true);
     return { durum: 'bulundu', satir };
   }
@@ -568,7 +584,7 @@ export class DataSource {
     if (!kayit?.belirsiz) return { success: false, mesaj: 'Kayıt kuyrukta bulunamadı.' };
     const r = await this.istek('post', kayit.yol, { govde: kayit.govde, sessiz: true, zamanAsimi: DOKUM_ZAMAN_ASIMI });
     if (r.success) this.kuyrukSonucuYaz(kayit, true);
-    else this.kuyrukSonucuYaz(kayit, false, `${BELIRSIZ_SONUC} Son yeniden gönderim: ${r.mesaj ?? 'başarısız'}`);
+    else this.kuyrukSonucuYaz(kayit, false, `${BELIRSIZ_SONUC} Son yeniden gönderim: ${r.mesaj ?? 'başarısız'}`, false, r);
     return r;
   }
 

@@ -1,18 +1,101 @@
-<div class="modal-header">
-    <h5 class="modal-title" id="modal-basic-title">Veriler Sisteme İşleniyor ...</h5>
+<div class="modal-header" data-testid="kuyruk-penceresi">
+    <h5 class="modal-title" id="modal-basic-title">{{ kip === 'liste' ? 'Bekleyen Kayıtlar' : 'Veriler Sisteme İşleniyor ...' }}</h5>
 </div>
 <div class="modal-body">
 
     <div *ngIf="!finished">
         <kendo-progressbar [animation]="animation" [label]='label' [value]="percent"></kendo-progressbar>
     </div>
-    <div *ngIf="finished" class="text-center">
-        <h6 *ngIf="kalan == 0">Veriler başarıyla sisteme işlendi. Pencereyi kapatabilirsiniz</h6>
-        <h6 *ngIf="kalan > 0">{{ kalan }} kayıt sisteme işlenemedi; kayıtlar saklandı (nedeni plaka üzerinde görünür). Pencereyi kapatabilirsiniz</h6>
-        <div *ngIf="belirsiz > 0" class="alert alert-warning py-1 px-2" data-testid="kuyruk-belirsiz-uyari">
-            {{ belirsiz }} kaydın sonucu belirsiz; bu kayıtlar otomatik gönderilmez. Listede kaydı seçip "Kontrol Et" ile doğrulayınız.
+    <div *ngIf="finished">
+        <div class="text-center">
+            <ng-container *ngIf="kip === 'gonder'">
+                <h6 *ngIf="kalan == 0">Veriler başarıyla sisteme işlendi. Pencereyi kapatabilirsiniz</h6>
+                <h6 *ngIf="kalan > 0">{{ kalan }} kayıt sisteme işlenemedi; kayıtlar saklandı (nedeni plaka üzerinde görünür). Pencereyi kapatabilirsiniz</h6>
+            </ng-container>
+            <div *ngIf="belirsiz > 0" class="alert alert-warning py-1 px-2" data-testid="kuyruk-belirsiz-uyari">
+                {{ belirsiz }} kaydın sonucu belirsiz; bu kayıtlar otomatik gönderilmez. Listede kaydı seçip "Kontrol Et" ile doğrulayınız.
+            </div>
         </div>
-        <app-button [buttonType]="ButtonType.Kapat" (onclick)="close()"></app-button>
+
+        <!-- İG-K18: bekleyen kayıtlar ve kalıcı reddedilmiş kayıtların arşivi. -->
+        <div class="btn-group btn-group-sm mb-2">
+            <button type="button" class="btn" [ngClass]="gorunum === 'kuyruk' ? 'btn-primary' : 'btn-outline-primary'"
+                (click)="gorunumSec('kuyruk')" data-testid="kuyruk-gorunum-bekleyen">Bekleyen Kayıtlar ({{ satirlar.length }})</button>
+            <button type="button" class="btn" [ngClass]="gorunum === 'arsiv' ? 'btn-primary' : 'btn-outline-primary'"
+                (click)="gorunumSec('arsiv')" data-testid="kuyruk-gorunum-arsiv">Arşiv</button>
+        </div>
+
+        <div *ngIf="gorunum === 'kuyruk'" data-testid="kuyruk-liste">
+            <div *ngIf="satirlar.length === 0" class="text-muted small">Bekleyen kayıt yok.</div>
+            <div *ngIf="satirlar.length > 0" style="max-height: 300px; overflow-y: auto">
+                <table class="table table-sm table-bordered mb-1 small">
+                    <thead>
+                        <tr><th></th><th>Tür</th><th>Plaka</th><th>Belge No</th><th>İşlem Tarihi</th><th>Son Sonuç</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let s of satirlar" [attr.data-kid]="s.kayit?.kid || null" data-testid="kuyruk-satir">
+                            <td class="text-nowrap">
+                                <button *ngIf="s.arsivlenebilir" type="button" class="btn btn-sm btn-outline-danger py-0"
+                                    [disabled]="islemde || onaySatiri" (click)="arsivleBaslat(s)" data-testid="kuyruk-arsivle">Arşivle</button>
+                            </td>
+                            <td>{{ s.tur }}</td>
+                            <td>{{ s.plaka }} <span *ngIf="s.belirsiz" class="badge badge-warning">Belirsiz</span></td>
+                            <td>{{ s.belgeNo }}</td>
+                            <td class="text-nowrap">{{ tarih(s.tarih) }}</td>
+                            <td style="white-space: normal; min-width: 200px">{{ s.sonuc }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="small text-muted">Yalnız sunucunun kalıcı olarak reddettiği (iş kuralı) kayıtlar arşivlenebilir; bağlantı,
+                oturum, hız sınırı, sunucu hatası ve sonucu belirsiz kayıtlar arşivlenemez.</div>
+
+            <div *ngIf="onaySatiri" class="border rounded p-2 mt-2" data-testid="kuyruk-arsiv-onay">
+                <div class="small mb-1"><b>{{ onaySatiri.plaka }}</b> {{ onaySatiri.belgeNo }} — {{ tarih(onaySatiri.tarih) }}</div>
+                <div class="small mb-1">Sunucu reddi ({{ onaySatiri.kayit?.kaliciRet?.durum }}): {{ onaySatiri.kayit?.kaliciRet?.mesaj }}</div>
+                <div class="small mb-1">Onaylayan: <b>{{ onaylayanAdi }}</b></div>
+                <label class="small mb-0" for="kuyruk-arsiv-gerekce">Gerekçe (en az {{ GEREKCE_EN_AZ }} karakter)</label>
+                <textarea id="kuyruk-arsiv-gerekce" class="form-control form-control-sm" rows="2" maxlength="500" [(ngModel)]="gerekce"
+                    (keydown)="tusYalit($event)" data-testid="kuyruk-arsiv-gerekce"></textarea>
+                <div *ngIf="onayHatasi" class="text-danger small mt-1" data-testid="kuyruk-arsiv-hata">{{ onayHatasi }}</div>
+                <div class="mt-2">
+                    <button type="button" class="btn btn-sm btn-danger" [disabled]="islemde" (click)="arsivleOnayla()"
+                        data-testid="kuyruk-arsiv-onayla">Onayla ve Arşivle</button>
+                    <button type="button" class="btn btn-sm btn-secondary ml-2" [disabled]="islemde" (click)="arsivleVazgec()"
+                        data-testid="kuyruk-arsiv-vazgec">Vazgeç</button>
+                </div>
+            </div>
+        </div>
+
+        <div *ngIf="gorunum === 'arsiv'" data-testid="kuyruk-arsiv-liste">
+            <div *ngIf="arsivMesaji" class="text-danger small">{{ arsivMesaji }}</div>
+            <div *ngIf="arsivBozukSatir > 0" class="text-warning small">Arşiv dosyasında okunamayan {{ arsivBozukSatir }} satır var (dosyada korunuyor).</div>
+            <div *ngIf="!arsivMesaji && arsivKayitlari.length === 0" class="text-muted small">Arşivde kayıt yok.</div>
+            <div *ngIf="arsivKayitlari.length > 0" style="max-height: 300px; overflow-y: auto">
+                <table class="table table-sm table-bordered mb-1 small">
+                    <thead>
+                        <tr><th>Arşiv Tarihi</th><th>Plaka</th><th>Belge No</th><th>İşlem Tarihi</th><th>Sunucu Reddi</th><th>Onaylayan</th><th>Gerekçe</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr *ngFor="let a of arsivKayitlari" data-testid="kuyruk-arsiv-satir">
+                            <td class="text-nowrap">{{ tarih(a.arsivTarihi) }}</td>
+                            <td>{{ a.plaka }}</td>
+                            <td>{{ a.belgeNo }}</td>
+                            <td class="text-nowrap">{{ tarih(a.islemTarihi) }}</td>
+                            <td style="white-space: normal">{{ a.ret?.durum }}: {{ a.ret?.mesaj }}</td>
+                            <td>{{ a.onaylayan?.kullaniciAdi }}</td>
+                            <td style="white-space: normal; min-width: 160px">{{ a.gerekce }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="arsivKayitlari.length === 0"
+                (click)="disaAktar()" data-testid="kuyruk-arsiv-disa-aktar"><i class="fas fa-file-export pr-1"></i>Dışa Aktar</button>
+        </div>
+
+        <div class="text-center mt-2">
+            <app-button [buttonType]="ButtonType.Kapat" (onclick)="close()"></app-button>
+        </div>
     </div>
 </div>
 <div class="modal-footer">
