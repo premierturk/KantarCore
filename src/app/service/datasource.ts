@@ -8,7 +8,7 @@ import { AppNetworkStatus } from '../network-status';
 import * as moment from 'moment';
 import { KantarConfig, VARSAYILAN_LOGO } from '../helper/kantar-config';
 import { Oturum } from './oturum';
-import { KANTAR_API_YOLU, aracGorunumu, atikCinsiGorunumu, ayniKimlik, guidMi, kimlik } from './kantar-sozlesme';
+import { KANTAR_API_YOLU, aracGorunumu, atikCinsiGorunumu, ayniKimlik, guidMi, kimlik, raporSatiriGorunumu } from './kantar-sozlesme';
 import { kuyrukDurumunuBildir } from './kuyruk-durumu';
 
 /** HYBSCORE api/kantar-core/v1 çağrısının sonucu. data: yanıt zarfındaki "model" (204'te null). */
@@ -21,7 +21,30 @@ export interface ApiSonuc<T = any> {
   ag?: boolean;
   /** Döküm çevrimdışı kuyruğa alındı. */
   cevrimdisi?: boolean;
+  /** Döküm "sonucu belirsiz" olarak kuyruğa alındı (sunucuda oluşmuş olabilir; otomatik gönderilmez). */
+  belirsiz?: boolean;
+  /** Döküm sunucuya gönderilemedi ve yerel kuyruğa da yazılamadı: form temizlenmez. */
+  kuyrukHatasi?: boolean;
+  /** İstemci zaman aşımı (istek gönderilmiş olabilir). */
+  zamanAsimi?: boolean;
 }
+
+/**
+ * 5b (2026-12-23 kullanıcı kararı): POST dokum'un yanıtsız hatası. Chromium ağ hatası nedeni (net::ERR_*) isteğin sunucuya hiç
+ * ulaşmadığını kesin gösteriyorsa "gönderilmedi" (normal kuyruk, otomatik yeniden gönderim); zaman aşımı, bağlantı kopması, boş
+ * yanıt, 5xx ve nedeni bilinmeyen her hata "belirsiz" (kesin mükerrerlik koruması CG-IST-1 olmadan otomatik gönderilmez);
+ * iş kuralı / yetki retleri kuyruğa alınmaz.
+ */
+export type DokumHataTuru = 'ret' | 'gonderilmedi' | 'belirsiz';
+
+/** İsteğin gönderilmediği kesin olan Chromium ağ hataları (bağlantı kurulamadı / ad çözülemedi / TLS el sıkışması). */
+const GONDERILMEDI_HATALARI = /^net::ERR_(CONNECTION_REFUSED|CONNECTION_TIMED_OUT|NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|ADDRESS_UNREACHABLE|ADDRESS_INVALID|INTERNET_DISCONNECTED|PROXY_CONNECTION_FAILED|CERT_[A-Z_]+)$/;
+
+/** POST dokum istemci zaman aşımı (ms). Yanıtsız kalan istek "belirsiz" sayılır; diğer uçlarda zaman aşımı yoktur. */
+export const DOKUM_ZAMAN_ASIMI = 45000;
+
+/** Sonucu belirsiz kaydın satırında ve ızgarada gösterilen açıklama. */
+export const BELIRSIZ_SONUC = 'Sonucu belirsiz: kayıt sunucuda oluşmuş olabilir. Otomatik gönderilmez; kaydı seçip "Kontrol Et" ile doğrulayınız.';
 
 export interface IstekSecenekleri {
   govde?: any;
@@ -32,6 +55,8 @@ export interface IstekSecenekleri {
   basariMesaji?: boolean;
   /** İç kullanım: 401 sonrası tek yeniden deneme yapıldı. */
   yenidenDenendi?: boolean;
+  /** İstemci zaman aşımı (ms); verilmezse yok. */
+  zamanAsimi?: number;
 }
 
 /**
@@ -46,6 +71,10 @@ export interface CevrimdisiIstek {
   /** Izgarada gösterilen satır (döküm); dara kaydında yok. */
   gorunum?: any;
   sonuc?: string;
+  /** Yerel kayıt kimliği (gövdenin dışında; gövde değişmeden gönderilir). Önceki v2 kayıtlarında yok. */
+  kid?: string;
+  /** Sonucu belirsiz döküm (5b): otomatik gönderilmez, operatör kontrol eder. */
+  belirsiz?: boolean;
 }
 
 const KUYRUK = 'offlineRequests';
@@ -99,6 +128,7 @@ export class DataSource {
         data: s.govde,
         params: s.params,
         headers: belirtec ? { Authorization: `Bearer ${belirtec}` } : {},
+        ...(s.zamanAsimi ? { timeout: s.zamanAsimi } : {}),
       });
       const govde = resp.data;
       const model = resp.status === 204 ? null : govde && typeof govde === 'object' && 'model' in govde ? govde.model : govde;
@@ -142,7 +172,7 @@ export class DataSource {
       mesaj = sunucuMesaji || `Sunucu hatası (${status}).`;
     }
     if (!s.sessiz) Notiflix.Notify.failure(mesaj);
-    return { success: false, status, mesaj, ag: !err?.response };
+    return { success: false, status, mesaj, ag: !err?.response, zamanAsimi: !err?.response && err?.code === 'ECONNABORTED' };
   }
 
   get<T = any>(yol: string, params?: any, sessiz = false) {
@@ -341,17 +371,65 @@ export class DataSource {
 
   // ---------------------------------------------------------------- döküm ve dara (çevrimdışı kuyruk)
 
-  /** Çevrimiçi: POST dokum. Çevrimdışı: kuyruğa alınır, fiş verisi yerel listelerden hazırlanır. */
+  /**
+   * Çevrimiçi: POST dokum. Çevrimdışı: kuyruğa alınır, fiş verisi yerel listelerden hazırlanır.
+   * 5b: işletim sistemi çevrimiçiyken sunucuya ulaşılamazsa döküm kaybolmaz: isteğin gönderilmediği kesinse normal kuyruğa
+   * (otomatik gönderim; sunucu aynı kaydı tanırsa önceki fişi döner), sonucu belirsizse "sonucu belirsiz" olarak kuyruğa alınır
+   * (otomatik gönderilmez). İş kuralı / yetki reddi kuyruğa alınmaz, mesajı gösterilir. Kuyruğa yazılamazsa kuyrukHatasi döner
+   * (form temizlenmez).
+   */
   async dokumKaydet(govde: any, kamuFis: boolean, belgeNo: string): Promise<ApiSonuc> {
     if (AppNetworkStatus.isOffline) return this.cevrimdisiDokum(govde, kamuFis, belgeNo);
-    return this.post('dokum', govde);
+    const baslangic = Date.now();
+    const r = await this.istek('post', 'dokum', { govde, basariMesaji: true, sessiz: true, zamanAsimi: DOKUM_ZAMAN_ASIMI });
+    if (r.success) return r;
+    const tur = await this.dokumHataTuru(r, baslangic);
+    if (tur === 'ret') {
+      // İş kuralı / yetki reddi (400, 403, 404, 409, 429 …): mesaj gösterilir, kuyruğa alınmaz, bağlantı hatası sayılmaz.
+      Notiflix.Notify.failure(r.mesaj);
+      return r;
+    }
+    return this.cevrimdisiDokum(govde, kamuFis, belgeNo, tur, r.status === 401
+      ? 'Oturumunuz sona erdi. Döküm yerel kuyruğa alındı; yeniden giriş yaptığınızda otomatik gönderilecek.' : undefined);
+  }
+
+  /** POST dokum hatasının sınıfı (5b). */
+  private async dokumHataTuru(r: ApiSonuc, baslangic: number): Promise<DokumHataTuru> {
+    if (r.status) {
+      // 401: istek kimlik doğrulamada reddedildi (işlenmedi); oturum açılınca gönderilir.
+      if (r.status === 401) return 'gonderilmedi';
+      if (r.status === 408 || r.status >= 500) return 'belirsiz';
+      return 'ret';
+    }
+    if (r.zamanAsimi) return 'belirsiz';
+    const neden = await this.dokumAgHatasi(baslangic);
+    return neden && GONDERILMEDI_HATALARI.test(neden) ? 'gonderilmedi' : 'belirsiz';
+  }
+
+  /**
+   * POST dokum'un Chromium ağ hatası nedeni (ana süreç webRequest.onErrorOccurred, "dokum-ag-hatasi"). XHR yalnız "Network
+   * Error" verir; neden bilinemezse null (belirsiz sayılır).
+   */
+  private async dokumAgHatasi(baslangic: number): Promise<string | null> {
+    const ipc = (window as any).ipcRenderer;
+    if (!ipc?.invoke) return null;
+    for (let i = 0; i < 10; i++) {
+      try {
+        const neden = await ipc.invoke('dokum-ag-hatasi', baslangic);
+        if (typeof neden === 'string' && neden) return neden;
+      } catch {
+        return null;
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return null;
   }
 
   /** Çevrimiçi: PUT arac/{id}/dara. Çevrimdışı: kuyruğa alınır, önbellekteki aracın darası güncellenir. */
   async daraKaydet(aracId: string, govde: any): Promise<ApiSonuc> {
     const yol = `arac/${aracId}/dara`;
     if (!AppNetworkStatus.isOffline) return this.put(yol, govde);
-    this.kuyrugaEkle({ v: 2, yontem: 'PUT', yol, govde, sonuc: 'Sunucuya Gönderilemedi' });
+    this.kuyrugaEkle({ v: 2, kid: DataSource.yeniKid(), yontem: 'PUT', yol, govde, sonuc: 'Sunucuya Gönderilemedi' });
     const onbellek = this.onbellekOku<{ zaman: string; liste: any[] }>('arac');
     const arac = onbellek?.liste?.find((a) => ayniKimlik(a.aracId, aracId));
     if (arac) {
@@ -375,32 +453,141 @@ export class DataSource {
     kuyrukDurumunuBildir();
   }
 
-  private kuyrugaEkle(kayit: CevrimdisiIstek) {
+  private static yeniKid(): string {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 10)}`;
+  }
+
+  /** Kaydı kuyruğa yazar ve geri okuyarak doğrular; yazılamazsa false. */
+  private kuyrugaEkle(kayit: CevrimdisiIstek): boolean {
+    try {
+      const liste = this.kuyruk();
+      liste.push(kayit);
+      this.kuyrukYaz(liste);
+      return this.kuyruk().some((x) => x && x.v === 2 && x.kid === kayit.kid);
+    } catch (e) {
+      console.warn('Çevrimdışı kuyruğa yazılamadı', e);
+      return false;
+    }
+  }
+
+  /** v2 kaydını güncel kuyrukta bulur (yerel kimlikle; kimliksiz eski v2 kaydında içerikle). */
+  private kuyrukSirasi(liste: any[], kayit: any): number {
+    if (kayit?.kid) return liste.findIndex((x) => x && x.v === 2 && x.kid === kayit.kid);
+    const anahtar = JSON.stringify(kayit);
+    return liste.findIndex((x) => x && x.v === 2 && JSON.stringify(x) === anahtar);
+  }
+
+  /**
+   * Gönderim sonucunu güncel kuyruğa uygular (başka akış kuyruğu bu arada değiştirmiş olabilir): başarıda kayıt çıkar,
+   * hatada sonuç mesajı yazılır. Kayıt bulunamazsa bir şey yapılmaz.
+   */
+  kuyrukSonucuYaz(kayit: any, basarili: boolean, mesaj?: string, sunucuYaniti = false) {
     const liste = this.kuyruk();
-    liste.push(kayit);
+    const i = this.kuyrukSirasi(liste, kayit);
+    if (i < 0) return;
+    if (basarili) liste.splice(i, 1);
+    else {
+      liste[i].sonuc = mesaj;
+      if (liste[i].gorunum) liste[i].gorunum.sonuc = mesaj;
+      // Sunucu HTTP yanıtı verdi (ret vb.): sunucu dönüş yoklaması bu kaydı yeniden denemez (pencere tekrar tekrar açılmasın);
+      // mevcut tetikler (çevrimiçi olayı, giriş, açılış) aynen sürer.
+      if (sunucuYaniti) liste[i].sunucuYaniti = true;
+      else delete liste[i].sunucuYaniti;
+    }
     this.kuyrukYaz(liste);
+  }
+
+  /** Sunucu dönüş yoklamasıyla gönderilecek kayıt var mı (v2, belirsiz değil, sunucudan hiç yanıt almamış). */
+  yoklamaylaGonderilecekVar(): boolean {
+    return this.kuyruk().some((x) => x && x.v === 2 && !x.belirsiz && !x.sunucuYaniti);
+  }
+
+  /** Yerel kimliğiyle kuyruk kaydı. */
+  kuyrukKaydi(kid: string): any | null {
+    return kid ? this.kuyruk().find((x) => x && x.v === 2 && x.kid === kid) ?? null : null;
   }
 
   /**
    * Kuyruktaki bir kaydı gönderir. Döküm yeniden gönderimi gövdesi değişmeden yapılır (cevrimdisi = true); sunucu aynı kaydı
-   * tanırsa önceki fişi "mukerrer" ile döner, bu da başarıdır.
+   * tanırsa önceki fişi "mukerrer" ile döner, bu da başarıdır. Sonucu belirsiz kayıt otomatik gönderilmez (yalnız operatörün
+   * açık onayıyla: belirsizYenidenGonder).
    */
   async kuyrukKaydiGonder(kayit: any): Promise<ApiSonuc> {
     if (!kayit || kayit.v !== 2) {
       return { success: false, mesaj: 'Önceki sürümde kaydedilmiş istek yeni sunucu sözleşmesiyle gönderilemez (girişte eski uçla gönderilir).' };
     }
+    if (kayit.belirsiz) return { success: false, mesaj: BELIRSIZ_SONUC };
     const yontem = kayit.yontem === 'PUT' ? 'put' : 'post';
-    return this.istek(yontem, kayit.yol, { govde: kayit.govde, sessiz: true });
+    return this.istek(yontem, kayit.yol, { govde: kayit.govde, sessiz: true, ...(kayit.yol === 'dokum' ? { zamanAsimi: DOKUM_ZAMAN_ASIMI } : {}) });
   }
 
-  /** belgeNo: fiş ve ızgarada gösterilen belge numarası (istek gövdesindeki barkoddan farklı olabilir). */
-  private cevrimdisiDokum(govde: any, kamuFis: boolean, belgeNo: string): ApiSonuc {
+  /**
+   * Sonucu belirsiz dökümün sunucuda oluşup oluşmadığını denetler (rapor/dokum; ekrandaki filtrelerden bağımsız: bütün türler,
+   * kaydın alanı, işlem gününden bugüne). Eşleşme: aynı plaka, işlem zamanından en çok 5 dk önce / 10 dk sonra (sunucunun aynı
+   * araç için tekrarlayan geçiş süresi 10 dk) ve kantarlı kayıtta brüt (net + dara) = gönderilen tonaj. Bulunursa kayıt kuyruktan
+   * çıkar. "Bulunamadı" yalnız başarılı rapor yanıtından çıkarılır.
+   */
+  async belirsizKontrol(kid: string): Promise<{ durum: 'bulundu' | 'bulunamadi' | 'hata'; satir?: any; mesaj?: string }> {
+    const kayit = this.kuyrukKaydi(kid);
+    if (!kayit?.belirsiz) return { durum: 'hata', mesaj: 'Kayıt kuyrukta bulunamadı.' };
+    if (AppNetworkStatus.isOffline) return { durum: 'hata', mesaj: 'Çevrimdışıyken kontrol yapılamaz.' };
+    const g = kayit.govde ?? {};
+    const zaman = moment(g.islemZamani);
+    const bugun = moment();
+    const params: any = {
+      baslangic: zaman.format('YYYY-MM-DD'),
+      bitis: (bugun.isBefore(zaman, 'day') ? zaman : bugun).format('YYYY-MM-DD'),
+      ozel: true,
+      dokumFisi: true,
+      kamuFis: true,
+      manuel: false,
+    };
+    if (g.depolamaAlanId) params.depolamaAlanId = g.depolamaAlanId;
+    const r = await this.get<any[]>('rapor/dokum', params, true);
+    if (!r.success) return { durum: 'hata', mesaj: r.mesaj ?? 'Sunucuya ulaşılamadı.' };
+    const plaka = String(kayit.gorunum?.PlakaNo ?? '').replace(/\s+/g, '').toLocaleUpperCase('tr-TR');
+    const t = zaman.valueOf();
+    const adaylar = (r.data ?? []).map(raporSatiriGorunumu).filter((s) => {
+      const p = String(s.PlakaNo ?? '').replace(/\s+/g, '').toLocaleUpperCase('tr-TR');
+      const st = moment(s.IslemTarihi).valueOf();
+      return p && p === plaka && st >= t - 5 * 60000 && st <= t + 10 * 60000;
+    });
+    const brut = (s: any) => (Number(s.Tonaj) || 0) + (Number(s.Dara) || 0);
+    const satir = adaylar.find((s) => brut(s) === Number(g.tonaj)) ?? adaylar[0];
+    if (!satir) return { durum: 'bulunamadi' };
+    this.kuyrukSonucuYaz(kayit, true);
+    return { durum: 'bulundu', satir };
+  }
+
+  /**
+   * Operatörün açık onayıyla sonucu belirsiz dökümü yeniden gönderir (gövde değişmeden). Başarıda kayıt kuyruktan çıkar; aksi
+   * halde "sonucu belirsiz" kalır (yeniden otomatik gönderime geçmez), mesajı kayda yazılır.
+   */
+  async belirsizYenidenGonder(kid: string): Promise<ApiSonuc> {
+    const kayit = this.kuyrukKaydi(kid);
+    if (!kayit?.belirsiz) return { success: false, mesaj: 'Kayıt kuyrukta bulunamadı.' };
+    const r = await this.istek('post', kayit.yol, { govde: kayit.govde, sessiz: true, zamanAsimi: DOKUM_ZAMAN_ASIMI });
+    if (r.success) this.kuyrukSonucuYaz(kayit, true);
+    else this.kuyrukSonucuYaz(kayit, false, `${BELIRSIZ_SONUC} Son yeniden gönderim: ${r.mesaj ?? 'başarısız'}`);
+    return r;
+  }
+
+  /**
+   * belgeNo: fiş ve ızgarada gösterilen belge numarası (istek gövdesindeki barkoddan farklı olabilir).
+   * neden: 5b (çevrimiçi gönderim başarısız) — "gonderilmedi" normal kuyruk, "belirsiz" sonucu belirsiz kuyruk kaydı. Bu yolda
+   * yerel "Tekrarlayan Geçiş" denetimi yapılmaz (kayıt sunucuya gönderilmeye çalışıldı; kural sunucuda uygulanır).
+   */
+  private cevrimdisiDokum(govde: any, kamuFis: boolean, belgeNo: string, neden?: 'gonderilmedi' | 'belirsiz', bildirim?: string): ApiSonuc {
     try {
       govde = { ...govde, cevrimdisi: true };
       const arac = (this.onbellekOku<{ liste: any[] }>('arac')?.liste ?? [])
         .map(aracGorunumu)
         .find((a) => ayniKimlik(a.AracId, govde.aracId));
       if (!arac) {
+        if (neden) {
+          Notiflix.Notify.failure('Döküm sunucuya gönderilemedi ve araç yerel listede olmadığı için kuyruğa alınamadı. Form korunuyor; tekrar deneyiniz.');
+          return { success: false, kuyrukHatasi: true };
+        }
         Notiflix.Notify.failure('Araç yerel listede bulunamadı.');
         return { success: false };
       }
@@ -408,7 +595,7 @@ export class DataSource {
 
       // Tekrarlayan geçiş: aynı plaka son 10 dakikada dökülmüşse (eski davranış; yerel döküm listesi).
       const dokumList: any[] = this.onbellekOku<any[]>('dokumRaporu') ?? [];
-      if (dokumList.some((d) => d.PlakaNo == arac.PlakaNo && moment(new Date()).diff(d.IslemTarihi, 'minutes') < 10)) {
+      if (!neden && dokumList.some((d) => d.PlakaNo == arac.PlakaNo && moment(new Date()).diff(d.IslemTarihi, 'minutes') < 10)) {
         Notiflix.Notify.failure('Tekrarlayan Geçiş.');
         return { success: false, data: {} };
       }
@@ -439,15 +626,28 @@ export class DataSource {
         GeldigiYer: this.kantarConfig.serbestDokum ? govde.geldigiYer || '' : '',
         GittigiYer: this.kantarConfig.serbestDokum ? govde.gittigiYer || '' : '',
       };
-      const sonuc = 'Sunucuya Gönderilemedi';
+      const belirsiz = neden === 'belirsiz';
+      const sonuc = belirsiz ? BELIRSIZ_SONUC : 'Sunucuya Gönderilemedi';
+      const kid = DataSource.yeniKid();
       // Izgara satırı: tarih ISO, kayıt kimliği yok (yerel kayıt), çevrimdışı işareti.
-      const gorunum = { ...fisData, IslemTarihi: govde.islemZamani, KamuFis: kamuFis, isOffline: true, sonuc };
-      this.kuyrugaEkle({ v: 2, yontem: 'POST', yol: 'dokum', govde, gorunum, sonuc });
-      Notiflix.Notify.success('Başarılı');
-      return { success: true, data: fisData, cevrimdisi: true };
+      const gorunum = { ...fisData, IslemTarihi: govde.islemZamani, KamuFis: kamuFis, isOffline: true, sonuc, kid, ...(belirsiz ? { belirsiz: true } : {}) };
+      const kayit: CevrimdisiIstek = { v: 2, kid, yontem: 'POST', yol: 'dokum', govde, gorunum, sonuc, ...(belirsiz ? { belirsiz: true } : {}) };
+      if (!this.kuyrugaEkle(kayit)) {
+        Notiflix.Notify.failure('Döküm yerel kuyruğa yazılamadı. Form korunuyor; tekrar deneyiniz.');
+        return { success: false, kuyrukHatasi: true };
+      }
+      if (!neden) Notiflix.Notify.success('Başarılı');
+      else if (belirsiz)
+        Notiflix.Notify.warning('Sunucu yanıtı alınamadı; dökümün kaydedilip kaydedilmediği belirsiz. Kayıt yerel kuyrukta "sonucu belirsiz" '
+          + 'olarak saklandı ve otomatik gönderilmeyecek. Fiş basılmadı: kaydı listede seçip "Kontrol Et" ile doğrulayınız.',
+          { timeout: 20000, clickToClose: true, messageMaxLength: 600, width: '440px' });
+      else
+        Notiflix.Notify.warning(bildirim ?? 'Sunucuya ulaşılamadı. Döküm yerel kuyruğa alındı; sunucuya ulaşılınca otomatik gönderilecek.',
+          { timeout: 10000, clickToClose: true, messageMaxLength: 400, width: '400px' });
+      return { success: true, data: fisData, cevrimdisi: true, belirsiz };
     } catch (error) {
       Notiflix.Notify.failure(String(error));
-      return { success: false };
+      return { success: false, kuyrukHatasi: !!neden };
     }
   }
 }

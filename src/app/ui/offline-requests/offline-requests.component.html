@@ -9,6 +9,9 @@
     <div *ngIf="finished" class="text-center">
         <h6 *ngIf="kalan == 0">Veriler başarıyla sisteme işlendi. Pencereyi kapatabilirsiniz</h6>
         <h6 *ngIf="kalan > 0">{{ kalan }} kayıt sisteme işlenemedi; kayıtlar saklandı (nedeni plaka üzerinde görünür). Pencereyi kapatabilirsiniz</h6>
+        <div *ngIf="belirsiz > 0" class="alert alert-warning py-1 px-2" data-testid="kuyruk-belirsiz-uyari">
+            {{ belirsiz }} kaydın sonucu belirsiz; bu kayıtlar otomatik gönderilmez. Listede kaydı seçip "Kontrol Et" ile doğrulayınız.
+        </div>
         <app-button [buttonType]="ButtonType.Kapat" (onclick)="close()"></app-button>
     </div>
 </div>

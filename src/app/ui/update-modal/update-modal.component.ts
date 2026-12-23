@@ -40,7 +40,7 @@ export class UpdateModalComponent implements OnInit, OnDestroy {
     // Kuyruk gönderildikçe (başka pencerede) sayı güncel gösterilir.
     this.kuyrukZamanlayici = setInterval(() => {
       const k = kuyrukSayilari();
-      if (k.toplam !== this.kuyruk.toplam || k.yeni !== this.kuyruk.yeni) {
+      if (k.toplam !== this.kuyruk.toplam || k.yeni !== this.kuyruk.yeni || k.belirsiz !== this.kuyruk.belirsiz) {
         this.kuyruk = k;
         if (k.toplam === 0) this.engellendi = false;
         this.ref.detectChanges();

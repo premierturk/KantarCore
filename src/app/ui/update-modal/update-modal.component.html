@@ -14,8 +14,9 @@
         <div *ngIf="kuyruk.toplam > 0 || engellendi" class="alert alert-warning text-left" role="alert" data-testid="guncelleme-kuyruk-uyari">
             <ng-container *ngIf="kuyruk.toplam > 0">
                 Bekleyen {{kuyruk.toplam}} kayıt gönderilmeden güncelleme yapılamaz. Kayıtların başarıyla gönderilmesini bekleyiniz.
-                <div *ngIf="kuyruk.yeni > 0" class="mt-1">Çevrimdışı kayıtlar ({{kuyruk.yeni}}) bağlantı ve oturum açıkken otomatik gönderilir.</div>
-                <div *ngIf="kuyruk.eski > 0" class="mt-1">Önceki sürümden kalan kayıtlar ({{kuyruk.eski}}) yeniden girişte gönderilir: çıkış yapıp tekrar giriş yapınız.</div>
+                <div *ngIf="kuyruk.yeni - kuyruk.belirsiz > 0" class="mt-1">Çevrimdışı kayıtlar ({{kuyruk.yeni - kuyruk.belirsiz}}) bağlantı ve oturum açıkken otomatik gönderilir.</div>
+                <div *ngIf="kuyruk.belirsiz > 0" class="mt-1" data-testid="guncelleme-belirsiz-uyari">Sonucu belirsiz kayıtlar ({{kuyruk.belirsiz}}) otomatik gönderilmez: ana ekranda kaydı seçip "Kontrol Et" ile doğrulayınız.</div>
+                <div *ngIf="kuyruk.eski > 0" class="mt-1">Önceki sürümden kalan kayıtlar ({{kuyruk.eski}}) ana ekrandaki "Eski Kayıtları Gönder" ile gönderilir (kullanıcının diğer oturumları kapanabilir).</div>
                 <div class="mt-1">Gönderilemeyen kayıtlar silinmez; sorun sürerse sistem yöneticinize bildiriniz.</div>
             </ng-container>
             <ng-container *ngIf="kuyruk.toplam === 0 && engellendi && engelSayisi === null">

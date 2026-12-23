@@ -119,19 +119,24 @@ export class GirisComponent implements OnDestroy {
 
   /**
    * GEÇİCİ (Legacy kaldırılınca silinir): önceki sürümden kalan çevrimdışı kayıtlar yeni oturum açılmadan önce eski uçlara
-   * gönderilir (EskiKuyruk). Başarısız olsa da giriş sürer; kalan kayıtlar silinmez, dashboard'da kalıcı uyarı gösterilir ve
-   * sonraki girişte yeniden denenir.
+   * gönderilir (EskiKuyruk). Eski giriş kullanıcının diğer oturumlarını kapattığı için (sp_Login, B1) otomatik deneme uygulama
+   * oturumu başına en çok bir kez yapılır; sonrası yalnız operatörün ana ekrandan açık isteğiyle. Başarısız olsa da giriş sürer;
+   * kalan kayıtlar silinmez, dashboard'da kalıcı uyarı gösterilir.
    */
   private async eskiKuyrukBosalt(kullaniciAdi: string, parola: string) {
     const anahtar = `${kullaniciAdi}\n${parola}`;
-    if (this.eskiKuyrukDenenen === anahtar || this.eskiKuyruk.sayi() === 0) return;
+    if (this.eskiKuyrukDenenen === anahtar) return;
+    const deneme = this.eskiKuyruk.girisDenemesi();
+    if (!deneme) return;
     this.eskiKuyrukDenenen = anahtar;
-    Notiflix.Notify.info('Önceki sürümden kalan çevrimdışı kayıtlar gönderiliyor...');
+    Notiflix.Notify.info(deneme === 'elle'
+      ? 'İsteğiniz üzerine önceki sürümden kalan çevrimdışı kayıtlar gönderiliyor...'
+      : 'Önceki sürümden kalan çevrimdışı kayıtlar gönderiliyor...');
     const s = await this.eskiKuyruk.bosalt(kullaniciAdi, parola);
     if (s.kalan === 0) Notiflix.Notify.success(`Önceki sürümden kalan ${s.gonderilen} kayıt gönderildi.`);
     // Kalıcı uyarı dashboard'dadır (kalan kayıt sayısı); bu bildirim girişin sonraki mesajıyla kapanabilir.
     else Notiflix.Notify.warning(`Önceki sürümden ${s.gonderilen} kayıt gönderildi, ${s.kalan} kayıt gönderilemedi.`
-      + `${s.hata ? ' ' + s.hata : ''} Kayıtlar silinmedi.`, { timeout: 10000 });
+      + `${s.hata ? ' ' + s.hata : ''} Kayıtlar silinmedi; yeniden denemek için ana ekrandaki "Eski Kayıtları Gönder"i kullanınız.`, { timeout: 10000 });
   }
 
   async captchaYenile() {

@@ -4,7 +4,9 @@
     <!-- Geçici (Legacy kaldırılınca silinir): önceki sürümden kalan, gönderilemeyen çevrimdışı kayıtlar. -->
     <div class="alert alert-warning py-1 px-2 mb-1" *ngIf="eskiKuyrukSayisi > 0">
       Önceki sürümden kalan {{ eskiKuyrukSayisi }} çevrimdışı kayıt sunucuya gönderilemedi. Kayıtlar silinmedi ve listede
-      görünür; göndermek için çıkış yapıp yeniden giriş yapınız. Yeni dökümler kaydedilebilir.
+      görünür. Yeni dökümler kaydedilebilir.
+      <button class="btn btn-sm btn-warning py-0 ml-2" (click)="eskiKayitlariGonder()" data-testid="eski-kayitlari-gonder">
+        Eski Kayıtları Gönder</button>
     </div>
     <div class="row p-1">
       <div class="row col-md-6 col-sm-4">
@@ -99,9 +101,14 @@
         </div>
 
         <div class="col-md-5 col-lg-3 col-xl-2 col-sm-4 text-center p-0">
-          <button [disabled]="!selectedItem || isLoading" class="col-md-10 btn btn-secondary text-nowrap"
+          <button *ngIf="!selectedItem?.belirsiz" [disabled]="!selectedItem || isLoading" class="col-md-10 btn btn-secondary text-nowrap"
             (click)="gridToPrint(selectedItem)">
             <i class="fa-print far fas pr-2"></i>Yazdır
+          </button>
+          <!-- 5b: sonucu belirsiz dökümde fiş yok; Yazdır yerine kontrol (yerleşim değişmez). Kayıt yalnız operatörün kontrolüyle çözülür. -->
+          <button *ngIf="selectedItem?.belirsiz" [disabled]="isLoading" class="col-md-10 btn btn-warning text-nowrap" data-testid="belirsiz-kontrol"
+            (click)="belirsizKontrol(selectedItem)">
+            <i class="fas fa-search pr-2"></i>Kontrol Et
           </button>
         </div>
       </div>
@@ -164,6 +171,7 @@
         <ng-template kendoGridCellTemplate let-dataItem>
           <span kendoTooltip title="{{ dataItem?.sonuc }}">
             {{ dataItem?.PlakaNo }}
+            <span *ngIf="dataItem?.belirsiz" class="badge badge-warning ml-1">Belirsiz</span>
           </span>
         </ng-template>
       </kendo-grid-column>

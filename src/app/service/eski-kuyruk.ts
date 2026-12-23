@@ -11,9 +11,15 @@ import { kuyrukDurumunuBildir } from './kuyruk-durumu';
  * eski tamsayı kimlikli gövdeler. Bu kayıtlar yeni sözleşmeye (api/kantar-core/v1) çevrilemez; kaybolmamaları için girişte,
  * yeni (JWT) oturum açılmadan ÖNCE sunucudaki eski uçlara önceki sürümün yaptığı gibi gönderilir:
  *  - eski giriş: POST {serviceUrl}/User/CheckUser (form: grant_type, username, password, IsMobile=false) → opak belirteç.
- *    Önceki sürüm IsMobile=true gönderirdi; sunucuda bu "mobil" oturum grubudur ve kullanıcının mobil uygulama oturumlarını
- *    kapatırdı. Masaüstü (kantar grubu) oturumu açılır: eski kantar uçları yalnız grup (rol) denetler, mobil oturumlara
- *    dokunulmaz ve ardından açılan yeni kantar oturumu bu geçici eski oturumu kapatır (aynı grup, İG-K3);
+ *    Önceki sürüm IsMobile=true gönderirdi. DİKKAT (B1, PROVA'da gözlendi): eski giriş sunucuda sp_Login'i çalıştırır ve bu
+ *    yordam kullanıcının yeni açılan oturum dışındaki BÜTÜN Tokens satırlarını siler; oturum grubuna bakmaz. Yani bu adım
+ *    kullanıcının açık mobil, kantar ve web oturumlarını kapatır (IsMobile değeri bunu değiştirmez). sp_Login ve Web/Legacy
+ *    davranışı değiştirilmez (2026-12-23 kullanıcı kararı); bu yüzden:
+ *      · otomatik deneme uygulama oturumu başına (uygulama açık kaldıkça; çıkış / yeniden giriş dahil) EN ÇOK BİR KEZ yapılır;
+ *        "bir kez" eski girişin başarılı olmasıyla sayılır (yanlış parola ya da bağlantı hatası hakkı tüketmez);
+ *      · sonraki denemeler yalnız operatörün açık isteğiyle (ana ekrandaki "Eski Kayıtları Gönder"; diğer oturumların
+ *        kapanabileceği onaylatılır) bir sonraki girişte yapılır;
+ *    ardından açılan yeni kantar oturumu bu geçici eski oturumdan bağımsızdır (eski oturum yeni girişle kapanır);
  *  - her kayıt sırayla, aynı yöntem ve aynı gövdeyle (form-urlencoded; önceki istemcinin axios varsayılanı), adresin "/api/"
  *    sonrası bugünkü sunucu adresine eklenerek, "Authorization: Bearer {belirteç}" ile gönderilir;
  *  - yalnız 200 yanıtında kayıt kuyruktan çıkar (önceki sürümün kuralı; sunucu çevrimdışı yeniden gönderimi tanırsa önceki fişi
@@ -32,6 +38,15 @@ export interface EskiKuyrukSonucu {
 }
 
 const KUYRUK = 'offlineRequests';
+/**
+ * Uygulama oturumu bayrakları (sessionStorage: pencere kapanınca silinir, çıkış / yeniden giriş ve sayfa yenilemesinde kalır).
+ * OTOMATIK: bu uygulama oturumunda eski giriş bir kez başarıyla yapıldı. ELLE: operatör sonraki girişte gönderimi istedi.
+ */
+const OTOMATIK_DENENDI = 'kc_eskiKuyrukOtomatikDenendi';
+const ELLE_ISTENDI = 'kc_eskiKuyrukElleIstendi';
+
+/** Girişte yapılacak eski kuyruk denemesi: otomatik (uygulama oturumunda ilk), elle (operatör istedi) ya da yok. */
+export type EskiKuyrukDenemesi = 'otomatik' | 'elle' | null;
 
 @Injectable({ providedIn: 'root' })
 export class EskiKuyruk {
@@ -66,9 +81,37 @@ export class EskiKuyruk {
     return this.kuyruk().filter(EskiKuyruk.eskiMi).length;
   }
 
+  /** Bu girişte eski kuyruk gönderilecek mi (B1: otomatik uygulama oturumu başına bir kez; sonrası yalnız operatör isteğiyle). */
+  girisDenemesi(): EskiKuyrukDenemesi {
+    if (this.sayi() === 0) return null;
+    if (EskiKuyruk.bayrak(ELLE_ISTENDI)) return 'elle';
+    return EskiKuyruk.bayrak(OTOMATIK_DENENDI) ? null : 'otomatik';
+  }
+
+  /** Operatör (diğer oturumların kapanabileceğini onaylayarak) bir sonraki girişte gönderimi istedi. */
+  elleGonderimIste() {
+    EskiKuyruk.bayrak(ELLE_ISTENDI, true);
+  }
+
+  /** Operatör isteği bekliyor mu (giriş ekranında bilgi için). */
+  elleIstendi(): boolean {
+    return EskiKuyruk.bayrak(ELLE_ISTENDI);
+  }
+
+  private static bayrak(anahtar: string, deger?: boolean): boolean {
+    try {
+      if (deger === true) window.sessionStorage.setItem(anahtar, '1');
+      else if (deger === false) window.sessionStorage.removeItem(anahtar);
+      return window.sessionStorage.getItem(anahtar) === '1';
+    } catch {
+      // Bayrak okunamıyorsa deneme yapılmış sayılır (oturum silen eski girişi tekrarlamamak için).
+      return anahtar === OTOMATIK_DENENDI;
+    }
+  }
+
   /**
    * Önceki sürüm kayıtlarını eski uçlara gönderir (girişte, yeni oturumdan önce). Çevrimdışıyken ya da kayıt yoksa bir şey
-   * yapılmaz. Aynı anda tek çalışma.
+   * yapılmaz. Aynı anda tek çalışma. Çağıran girisDenemesi() ile denemenin yapılıp yapılmayacağına karar verir.
    */
   bosalt(kullaniciAdi: string, parola: string): Promise<EskiKuyrukSonucu> {
     if (this.calisiyor) return this.calisiyor;
@@ -94,6 +137,10 @@ export class EskiKuyruk {
       return { gonderilen: 0, kalan: eskiler.length, hata: `Önceki sürüm girişi yapılamadı: ${EskiKuyruk.mesaj(err)}` };
     }
     if (!belirtec || belirtec === 'null') return { gonderilen: 0, kalan: eskiler.length, hata: 'Önceki sürüm girişi yapılamadı.' };
+    // Eski giriş başarılı: sunucu kullanıcının diğer oturumlarını kapatmış olabilir (sp_Login, B1). Otomatik hak bu uygulama
+    // oturumunda tükenir; operatör isteği karşılanmıştır.
+    EskiKuyruk.bayrak(OTOMATIK_DENENDI, true);
+    EskiKuyruk.bayrak(ELLE_ISTENDI, false);
 
     let gonderilen = 0;
     let hata: string | undefined;

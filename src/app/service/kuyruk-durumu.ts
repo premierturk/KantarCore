@@ -11,6 +11,8 @@ export interface KuyrukSayilari {
   yeni: number;
   /** Önceki sürüm kayıtları: girişte (yeni oturumdan önce) eski uçlara gönderilir. */
   eski: number;
+  /** Yeni sürüm kayıtlarından sonucu belirsiz olanlar (5b): otomatik gönderilmez, operatör kontrol eder. */
+  belirsiz: number;
 }
 
 export function kuyrukSayilari(): KuyrukSayilari {
@@ -20,10 +22,11 @@ export function kuyrukSayilari(): KuyrukSayilari {
     liste = Array.isArray(l) ? l.filter((x) => x != null) : [];
   } catch {
     // Okunamayan kuyruk boş sayılmaz: kayıt kaybını önlemek için dolu kabul edilir.
-    return { toplam: 1, yeni: 0, eski: 1 };
+    return { toplam: 1, yeni: 0, eski: 1, belirsiz: 0 };
   }
   const yeni = liste.filter((x) => x.v === 2).length;
-  return { toplam: liste.length, yeni, eski: liste.length - yeni };
+  const belirsiz = liste.filter((x) => x.v === 2 && x.belirsiz).length;
+  return { toplam: liste.length, yeni, eski: liste.length - yeni, belirsiz };
 }
 
 /** Bekleyen kayıt sayısını ana sürece bildirir (Electron dışında etkisiz). */

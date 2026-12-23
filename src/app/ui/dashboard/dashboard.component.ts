@@ -41,6 +41,7 @@ import {
   KANTAR_API_YOLU,
 } from 'src/app/service/kantar-sozlesme';
 import { Oturum } from 'src/app/service/oturum';
+import { EskiKuyruk } from 'src/app/service/eski-kuyruk';
 
 let lastTagValue: string = '';
 let lastTagTimeVal: number = 0;
@@ -157,6 +158,7 @@ export class DashboardComponent implements OnInit {
     public kantarConfig: KantarConfig,
     public help: helper,
     public modalService: NgbModal,
+    private eskiKuyruk: EskiKuyruk,
   ) {
     this.allData = this.allData.bind(this);
     DashboardComponent.componentInstance = this;
@@ -1147,6 +1149,7 @@ export class DashboardComponent implements OnInit {
   public gridToPrint(data) {
     if (data == null) return;
     else if (data.KamuFis === true) return;
+    else if (data.belirsiz) return;
 
     var print = {
       KantarAdi: JSON.parse(window.localStorage.getItem('kantarConfig'))
@@ -1487,12 +1490,18 @@ export class DashboardComponent implements OnInit {
           ? this.formData.GittigiYer
           : null,
       };
+      // 5b: kayıt sonuçlanana (sunucu yanıtı ya da yerel kuyruk) kadar 30 sn'lik belge / plaka sayaçları formu temizlemesin.
+      clearInterval(this.countdownInterval);
+      clearInterval(this.countplakadownInterval);
       var result = await this.ds.dokumKaydet(govde, kamuFis, this.formData.BelgeNo);
       this.isLoading = false;
+      // 5b: sunucuya gönderilemeyen döküm yerel kuyruğa da yazılamadıysa form temizlenmez (kayıt kaybolmasın).
+      if (!result.success && result.kuyrukHatasi) return;
       if (result.success && result.data && !result.cevrimdisi && result.data.mukerrer) {
         Notiflix.Notify.info('Bu döküm daha önce kaydedilmiş; kayıtlı fiş kullanıldı.');
       }
-      if (result.success && !kamuFis && !(result.data && result.data.kamuFis === true)) {
+      // Sonucu belirsiz dökümde fiş basılmaz (kaydedilmiş gibi fiş yok); kontrol sonrası bulunan fiş yazdırılabilir.
+      if (result.success && !result.belirsiz && !kamuFis && !(result.data && result.data.kamuFis === true)) {
         this.responseToPrint(
           result.cevrimdisi
             ? result.data
@@ -1545,6 +1554,97 @@ export class DashboardComponent implements OnInit {
       this.SpeedTest();
       this.initializeFormData();
     }
+  }
+
+  /**
+   * GEÇİCİ (Legacy kaldırılınca silinir), B1: önceki sürüm kayıtlarının operatör isteğiyle yeniden gönderimi. Eski giriş
+   * kullanıcının diğer oturumlarını kapattığı için (sp_Login) önce onay alınır; gönderim yeni oturumdan önce yapılmalıdır:
+   * çıkış yapılır ve bir sonraki girişte (aynı uygulama oturumunda) gönderilir. Kayıtlar hiçbir durumda silinmez.
+   */
+  async eskiKayitlariGonder() {
+    if (AppNetworkStatus.isOffline) {
+      Notiflix.Notify.failure('Çevrimdışıyken önceki sürüm kayıtları gönderilemez.');
+      return;
+    }
+    const onay = await Swal.fire({
+      title: 'Önceki sürüm kayıtları gönderilsin mi?',
+      html:
+        'Gönderim önceki sürümün giriş yöntemiyle yapılır. <b>Bu işlem aynı kullanıcının diğer açık oturumlarını (mobil, kantar ve web) ' +
+        'kapatabilir.</b><br>Devam ederseniz bu kantar oturumu kapanır; yeniden giriş yaptığınızda kayıtlar gönderilir. ' +
+        'Gönderilemeyen kayıtlar silinmez.',
+      type: 'warning',
+      showCloseButton: false,
+      showCancelButton: true,
+      allowOutsideClick: false,
+      cancelButtonText: 'Vazgeç',
+      confirmButtonText: 'Evet, çıkış yap ve gönder',
+    });
+    if (onay.value != true) return;
+    this.eskiKuyruk.elleGonderimIste();
+    await this.ds.cikis();
+    this.ds.router.navigate(['/giris']);
+  }
+
+  /**
+   * 5b: sonucu belirsiz döküm. Önce sunucuda oluşup oluşmadığı rapor/dokum ile denetlenir; bulunursa kayıt kuyruktan çıkar ve
+   * bulunan fiş yazdırılabilir. Bulunamazsa operatör uyarıyla açıkça onaylarsa yeniden gönderilir; aksi halde kayıt belirsiz kalır.
+   */
+  async belirsizKontrol(item) {
+    if (!item?.belirsiz || this.isLoading) return;
+    this.isLoading = true;
+    let k: { durum: string; satir?: any; mesaj?: string };
+    try {
+      k = await this.ds.belirsizKontrol(item.kid);
+    } finally {
+      this.isLoading = false;
+    }
+    if (k.durum === 'hata') {
+      Notiflix.Notify.failure(`Kontrol yapılamadı: ${k.mesaj}`);
+      return;
+    }
+    if (k.durum === 'bulundu') {
+      const s = k.satir;
+      this.BindGrid();
+      const yazdir = await Swal.fire({
+        title: 'Döküm sunucuda kayıtlı',
+        html: `Fiş No: <b>${s.FisNo ?? '-'}</b><br>Plaka: ${s.PlakaNo ?? ''}<br>Tarih: ${moment(s.IslemTarihi).format('DD.MM.yyyy HH:mm')}`
+          + `<br>Net: ${s.Tonaj ?? ''} kg<br><br>Kayıt kuyruktan çıkarıldı. Fişi yazdırmak ister misiniz?`,
+        type: 'success',
+        showCancelButton: true,
+        allowOutsideClick: false,
+        cancelButtonText: 'Hayır',
+        confirmButtonText: 'Yazdır',
+      });
+      if (yazdir.value == true) this.gridToPrint(s);
+      return;
+    }
+    const gonder = await Swal.fire({
+      title: 'Sunucuda eşleşen döküm bulunamadı',
+      html: 'Bu araç için işlem zamanına yakın bir döküm sunucuda bulunamadı. Kaydı şimdi yeniden göndermek istiyor musunuz?'
+        + '<br><b>Uyarı:</b> kayıt sunucuda oluşmuş ancak listede görünmüyorsa yeniden gönderim mükerrer döküme yol açabilir.',
+      type: 'warning',
+      showCancelButton: true,
+      allowOutsideClick: false,
+      cancelButtonText: 'Vazgeç',
+      confirmButtonText: 'Yeniden Gönder',
+    });
+    if (gonder.value != true) return;
+    this.isLoading = true;
+    let r;
+    try {
+      r = await this.ds.belirsizYenidenGonder(item.kid);
+    } finally {
+      this.isLoading = false;
+    }
+    if (r.success) {
+      if (r.data?.mukerrer) Notiflix.Notify.info('Bu döküm daha önce kaydedilmiş; kayıtlı fiş kullanıldı.');
+      else Notiflix.Notify.success('Döküm kaydedildi.');
+      if (!item.KamuFis && r.data && r.data.kamuFis !== true)
+        this.responseToPrint(fisYazdirmaVerisi(r.data, this.kantarConfig.kantarAdi, this.kantarConfig.serbestDokum));
+    } else {
+      Notiflix.Notify.failure(`Yeniden gönderilemedi; kayıt "sonucu belirsiz" olarak saklandı. ${r.mesaj ?? ''}`);
+    }
+    this.BindGrid();
   }
 
   public validations(): string {

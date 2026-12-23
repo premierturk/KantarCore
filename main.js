@@ -51,6 +51,23 @@ const printToAngular = (message) => {
   }
 };
 
+// 5b (2026-12-23 kullanıcı kararı): POST dokum'un ağ hatası nedeni. Renderer'daki XHR bağlantı reddi ile bağlantı kopmasını
+// ayırt edemez ("Network Error"); Chromium'un net::ERR_* nedeni burada tutulur ve renderer "dokum-ag-hatasi" ile sorar
+// (isteğin sunucuya hiç ulaşmadığı kesinse normal kuyruk, değilse "sonucu belirsiz"). Yalnız neden metni ve zaman tutulur.
+const dokumAgHatalari = [];
+function dokumAgHatalariniIzle(oturum) {
+  oturum.webRequest.onErrorOccurred({ urls: ["*://*/*kantar-core/v1/dokum"] }, (ayrinti) => {
+    if (ayrinti.method !== "POST" || !/\/kantar-core\/v1\/dokum$/.test(ayrinti.url.split("?")[0])) return;
+    dokumAgHatalari.push({ hata: ayrinti.error, zaman: Date.now() });
+    if (dokumAgHatalari.length > 20) dokumAgHatalari.shift();
+  });
+}
+ipcMain.handle("dokum-ag-hatasi", (event, sonrasi) => {
+  const s = Number(sonrasi) || 0;
+  const k = [...dokumAgHatalari].reverse().find((x) => x.zaman >= s);
+  return k ? k.hata : null;
+});
+
 function onReady() {
   mainWindow = new BrowserWindow({
     webPreferences: {
@@ -62,6 +79,8 @@ function onReady() {
     },
     icon: path.join(__dirname, "assets/icon.ico"),
   });
+
+  dokumAgHatalariniIzle(mainWindow.webContents.session);
 
   mainWindow.setMenu(null);
   mainWindow.setTitle("HYBS_Kantar v" + app.getVersion());

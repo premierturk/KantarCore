@@ -1,6 +1,6 @@
 
 
-import { Component, ChangeDetectorRef, NgZone, OnInit } from '@angular/core';
+import { Component, ChangeDetectorRef, Injector, NgZone, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ElectronService } from 'ngx-electron';
 import helper from 'src/app/service/helper';
@@ -15,6 +15,7 @@ import { enableProdMode, isDevMode } from '@angular/core';
 import { environment } from 'src/environments/environment';
 import { Oturum } from './service/oturum';
 import { kuyrukDurumunuBildir, kuyrukSayilari } from './service/kuyruk-durumu';
+import { DataSource } from './service/datasource';
 
 /** Önceki sürümün (eski kantar API) önbellek anahtarları: yeni sözleşmeyle uyumsuz, yalnız önbellek; silinir. */
 const ESKI_ONBELLEK = ['user', 'araclistesi', 'FirmaListesiByCariHesapTuru', 'DepolamaAlani', 'AtikCinsi',
@@ -35,7 +36,7 @@ export class AppComponent implements OnInit {
     private ref: ChangeDetectorRef,
     private _electronService: ElectronService,
     public help: helper,
-    public modalService: NgbModal, private connectionService: ConnectionService, private zone: NgZone) {
+    public modalService: NgbModal, private connectionService: ConnectionService, private zone: NgZone, private injector: Injector) {
     AppComponent.componentInstance = this;
     if (this._electronService.ipcRenderer) {
       // IPC geri çağrıları Angular bölgesi dışında çalışır; pencere bölge içinde açılmazsa ilk etkileşime kadar görünmez kalabilir.
@@ -62,7 +63,30 @@ export class AppComponent implements OnInit {
       AppNetworkStatus.isOffline = true
     });
     this.checkOfflineRequests();
+    // 5b: işletim sistemi çevrimiçiyken sunucu yeniden erişilebilir olunca ("online" olayı gelmez) bekleyen kayıtlar gönderilir.
+    setInterval(() => this.zone.run(() => this.sunucuDonusKontrol()), 30000);
 
+  }
+
+  private sunucuKontrolEdiliyor = false;
+
+  /**
+   * Sunucuya hiç ulaşamamış (v2, sonucu belirsiz olmayan, sunucudan yanıt almamış) kayıt varsa sunucu erişilebilirliği sessizce
+   * denenir (anonim, veritabanına dokunmayan "saglik"); erişilebilirse gönderim penceresi açılır. Sunucu kapalıyken ya da kayıt
+   * sunucuca reddedildiyse pencere tekrar tekrar açılmaz.
+   */
+  private async sunucuDonusKontrol() {
+    if (AppNetworkStatus.isOffline || this.kuyrukGonderiliyor || this.sunucuKontrolEdiliyor || !Oturum.belirtec()) return;
+    // DataSource burada çözülür: kurucuda enjekte edilirse KantarConfig, enableProdMode'dan (ngOnInit) önce oluşur.
+    const ds = this.injector.get(DataSource);
+    if (!ds.yoklamaylaGonderilecekVar()) return;
+    this.sunucuKontrolEdiliyor = true;
+    try {
+      const r = await ds.get('saglik', undefined, true);
+      if (r.success) this.checkOfflineRequests();
+    } finally {
+      this.sunucuKontrolEdiliyor = false;
+    }
   }
 
 
@@ -79,7 +103,8 @@ export class AppComponent implements OnInit {
       if (s == null) return this.guncellemeyiYenidenSun();
 
       var list = JSON.parse(s);
-      if (!Array.isArray(list) || !list.some((x) => x && x.v === 2)) return this.guncellemeyiYenidenSun();
+      // Sonucu belirsiz kayıtlar (5b) otomatik gönderilmez: yalnız onlar kaldıysa pencere açılmaz.
+      if (!Array.isArray(list) || !list.some((x) => x && x.v === 2 && !x.belirsiz)) return this.guncellemeyiYenidenSun();
 
       this.kuyrukGonderiliyor = true;
       const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent);

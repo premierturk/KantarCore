@@ -27,6 +27,8 @@ export class OfflineRequestsComponent implements OnInit {
   public finished: boolean = false;
   /** Gönderilemeyip kuyrukta kalan kayıt sayısı. */
   public kalan: number = 0;
+  /** Kalanlardan sonucu belirsiz olanlar (otomatik gönderilmez). */
+  public belirsiz: number = 0;
 
   public label: LabelSettings = {
     format: (value: number): string => {
@@ -43,30 +45,22 @@ export class OfflineRequestsComponent implements OnInit {
    * Kuyruktaki kayıtlar sırayla gönderilir (api/kantar-core/v1). Başarılı (sunucu aynı dökümü tanıyıp önceki fişi "mukerrer" ile
    * döndürdüyse de) kayıt kuyruktan çıkar; ret (400) ve bağlantı hatasında kayıt sunucu mesajıyla kalır; oturum düştüyse (401)
    * gönderim durur, kalan kayıtlar korunur. Önceki sürümün kayıtlarına dokunulmaz (girişte eski uçlara gönderilir: EskiKuyruk).
+   * Sonucu belirsiz kayıtlar (5b) otomatik gönderilmez; operatör ana ekrandan kontrol eder. Sonuç güncel kuyruğa kayıt kimliğiyle
+   * yazılır (gönderim sırasında eklenen ya da değişen kayıtlar korunur).
    */
   public async main() {
-    this.list = this.ds.kuyruk();
-    const ilkSayi = this.list.length;
+    this.list = this.ds.kuyruk().filter((x) => x && x.v === 2 && !x.belirsiz);
     for (let i = 0; i < this.list.length; i++) {
       const request = this.list[i];
-      if (!request || request.v !== 2) continue;
       const res = await this.ds.kuyrukKaydiGonder(request);
-
-      if (res.success) this.list[i] = null;
-      else {
-        if (request) {
-          request.sonuc = res.mesaj;
-          if (request.gorunum) request.gorunum.sonuc = res.mesaj;
-          else if (request.data) request.data.sonuc = res.mesaj;
-        }
-        if (res.status === 401) break;
-      }
+      // HTTP yanıtı alındıysa (ret, 5xx) sunucu dönüş yoklaması kaydı yeniden denemez (pencere döngüsü olmasın); yalnız bağlantı
+      // hatasında yoklama sunucu dönünce yeniden dener. Mevcut tetikler (çevrimiçi olayı, giriş, açılış) her durumda dener.
+      this.ds.kuyrukSonucuYaz(request, res.success, res.mesaj, !!res.status);
       this.percent = ((i + 1) / this.list.length) * 100;
+      if (!res.success && res.status === 401) break;
     }
-    // Gönderim sırasında kuyruğa eklenen kayıtlar (çevrimdışına düşülürse) korunur.
-    this.list = this.list.filter(a => a != null).concat(this.ds.kuyruk().slice(ilkSayi));
-    this.ds.kuyrukYaz(this.list);
-    this.kalan = this.list.length;
+    this.kalan = this.ds.kuyruk().length;
+    this.belirsiz = this.ds.kuyruk().filter((x) => x && x.v === 2 && x.belirsiz).length;
     this.percent = 100;
     this.finished = true;
   }
