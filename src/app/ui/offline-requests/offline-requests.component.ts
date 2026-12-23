@@ -42,13 +42,14 @@ export class OfflineRequestsComponent implements OnInit {
   /**
    * Kuyruktaki kayıtlar sırayla gönderilir (api/kantar-core/v1). Başarılı (sunucu aynı dökümü tanıyıp önceki fişi "mukerrer" ile
    * döndürdüyse de) kayıt kuyruktan çıkar; ret (400) ve bağlantı hatasında kayıt sunucu mesajıyla kalır; oturum düştüyse (401)
-   * gönderim durur, kalan kayıtlar korunur. Önceki sürümün kayıtları gönderilmez, silinmez.
+   * gönderim durur, kalan kayıtlar korunur. Önceki sürümün kayıtlarına dokunulmaz (girişte eski uçlara gönderilir: EskiKuyruk).
    */
   public async main() {
     this.list = this.ds.kuyruk();
     const ilkSayi = this.list.length;
     for (let i = 0; i < this.list.length; i++) {
       const request = this.list[i];
+      if (!request || request.v !== 2) continue;
       const res = await this.ds.kuyrukKaydiGonder(request);
 
       if (res.success) this.list[i] = null;

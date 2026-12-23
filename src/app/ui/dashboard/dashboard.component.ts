@@ -107,14 +107,18 @@ export class DashboardComponent implements OnInit {
     return this.ds.cezaVeInsaatAtigi();
   }
   /**
-   * Geçici, kullanıcı kararı bekliyor: eski istemcinin kalan iki il kuralı (1 = Kocaeli: "Dara Güncelle" ve dara uyarısı gizli;
-   * 57 = Malatya: plaka belge kısıtı yok). Sunucuda yetenek / ayar karşılığı yok; kantar ayarındaki "ilId" okunur (verilmezse
-   * null = il kuralı yok). Ceza / İ.ATK bu değeri okumaz.
+   * "Dara Güncelle" düğmesi: belediyeye özel sunucu yeteneği (GET belediye; eski "ilid != 1" yerine). Dara güncelleme uyarısı
+   * da sunucuda belediyeye göre yönetilir (kapalıysa listelerde daraDegisimiGerekli gelmez). İstemcide il kimliği koşulu yoktur;
+   * eski istemcinin Malatya (il 57) plaka belge istisnası yeni istemcinin kapsamı dışındadır (plaka belgeye kayıtlı olmalıdır).
    */
-  public get ilId(): number | null {
-    const il = this.kantarConfig.ilId;
-    return il == null || (il as any) === '' ? null : Number(il);
+  public get daraGuncellemeAcik(): boolean {
+    return this.ds.daraGuncellemeAcik();
   }
+  /**
+   * GEÇİCİ (Legacy kaldırılınca silinir): önceki sürümden kalıp henüz gönderilemeyen çevrimdışı kayıt sayısı. Kayıtlar girişte
+   * eski uçlara gönderilir (EskiKuyruk); kaldıkça kalıcı uyarı gösterilir, yeni dökümler engellenmez.
+   */
+  public eskiKuyrukSayisi = 0;
   /** Dökümün yapıldığı depolama alanı (Guid; ayar ya da oturumdaki kullanıcı alanı). */
   public get depolamaAlanId(): string | null {
     return this.ds.depolamaAlanId();
@@ -348,13 +352,11 @@ export class DashboardComponent implements OnInit {
           (x) => x.BelgeNo == barkodBelge,
         )[0];
         if (tasimaKabulKontrol != undefined && tasimaKabulKontrol != null) {
-          if (this.ilId !== 57) {
-            this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
-              tasimaKabulKontrol.IlceBelediyeler_TasimaKabul_Araclar.some(
-                (a) => a.PlakaNo == x.PlakaNo,
-              ),
-            );
-          }
+          this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
+            tasimaKabulKontrol.IlceBelediyeler_TasimaKabul_Araclar.some(
+              (a) => a.PlakaNo == x.PlakaNo,
+            ),
+          );
           this.belgeInterval();
           this.formData.FirmaAdi = tasimaKabulKontrol.FirmaAdi;
         } else {
@@ -389,22 +391,20 @@ export class DashboardComponent implements OnInit {
               //   data: null
               // });
             }
-            if (this.ilId !== 57) {
-              this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
-                kabulListesiSorgu.data.Araclar.some(
-                  (a) => a.PlakaNo == x.PlakaNo,
-                ),
-              );
-              if (
-                this.formData.AracId != null &&
-                kabulListesiSorgu.data.Araclar.filter(
-                  (x) => x.AracId == this.formData.AracId,
-                )[0] == null
-              ) {
-                this.formData.AracId = null;
-                this.formData.Dara = 0;
-                this.Intervalclear(2);
-              }
+            this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
+              kabulListesiSorgu.data.Araclar.some(
+                (a) => a.PlakaNo == x.PlakaNo,
+              ),
+            );
+            if (
+              this.formData.AracId != null &&
+              kabulListesiSorgu.data.Araclar.filter(
+                (x) => x.AracId == this.formData.AracId,
+              )[0] == null
+            ) {
+              this.formData.AracId = null;
+              this.formData.Dara = 0;
+              this.Intervalclear(2);
             }
             this.belgeInterval();
             this.formData.FirmaAdi = kabulListesiSorgu.data.FirmaAdi;
@@ -659,13 +659,9 @@ export class DashboardComponent implements OnInit {
       )[0];
 
       if (aracEkliMi == null || aracEkliMi == undefined) {
-        if (this.ilId === 57) {
-          this.ddPlaka.f_list.push(arac);
-        } else {
-          this.formData.AracId = null;
-          this.formData.Dara = 0;
-          return;
-        }
+        this.formData.AracId = null;
+        this.formData.Dara = 0;
+        return;
       }
 
       if (!this.kantarConfig.serbestDokum) {
@@ -696,8 +692,8 @@ export class DashboardComponent implements OnInit {
         }
       }
 
+      // Uyarı belediyeye göre sunucuda yönetilir (kapalıysa IsDaraDegisimi false gelir).
       if (
-        this.ilId != 1 &&
         arac.IsDaraDegisimi &&
         this.formData.AracId != null &&
         this.formData.AracId != this.OgsAracId
@@ -955,7 +951,9 @@ export class DashboardComponent implements OnInit {
       this.isLoading = false;
 
       // Offline kayıtların grid de sürekli gösteriminin sağlanması (dara kayıtları gösterilmez).
-      this.ds.kuyruk().forEach((element) => {
+      const kuyruk = this.ds.kuyruk();
+      this.eskiKuyrukSayisi = kuyruk.filter((x) => x && x.v !== 2).length;
+      kuyruk.forEach((element) => {
         const satir = element.v === 2 ? element.gorunum : element.data;
         if (!satir) return;
         satir.sort = 0;
@@ -1446,7 +1444,7 @@ export class DashboardComponent implements OnInit {
       return;
     }
 
-    if (!this.kantarConfig.serbestDokum && this.ilId !== 57) {
+    if (!this.kantarConfig.serbestDokum) {
       var plakaNo = this.ddPlakaBelgeFilter.filter(
         (x) => x.AracId == this.formData.AracId,
       )[0];

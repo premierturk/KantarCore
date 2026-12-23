@@ -15,12 +15,6 @@ export class KantarConfig {
     kantarAdi: string;
     /** HYBSCORE depolama alanı kimliği (Guid). Boş ya da eski sayısal değerse oturumdaki kullanıcının alanı kullanılır. */
     depolamaAlanId: string | number;
-    /**
-     * Geçici, kullanıcı kararı bekliyor: eski istemcinin il kimliği (1 = Kocaeli: "Dara Güncelle" düğmesi ve dara uyarısı
-     * gizli; 57 = Malatya: plaka belge kısıtı yok). Bu iki kuralın sunucuda karşılığı (yetenek / ayar) yoktur. Ceza / İ.ATK
-     * düğmeleri bu değeri okumaz (sunucudaki belediye yeteneği: GET belediye). Ayarlarda verilmezse il kuralı uygulanmaz.
-     */
-    ilId?: number;
     url: string;
     logoUrl: string;
     serviceUrl: string;

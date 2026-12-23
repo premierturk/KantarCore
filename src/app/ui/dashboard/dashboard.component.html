@@ -1,6 +1,11 @@
 <div class="row">
   <app-card id="grid-card" class="col-md-9 col-sm-12 col-xs-12" [options]="false" [hidHeader]="true"
     style="padding: 0px 5px">
+    <!-- Geçici (Legacy kaldırılınca silinir): önceki sürümden kalan, gönderilemeyen çevrimdışı kayıtlar. -->
+    <div class="alert alert-warning py-1 px-2 mb-1" *ngIf="eskiKuyrukSayisi > 0">
+      Önceki sürümden kalan {{ eskiKuyrukSayisi }} çevrimdışı kayıt sunucuya gönderilemedi. Kayıtlar silinmedi ve listede
+      görünür; göndermek için çıkış yapıp yeniden giriş yapınız. Yeni dökümler kaydedilebilir.
+    </div>
     <div class="row p-1">
       <div class="row col-md-6 col-sm-4">
         <div title="{{ this.formData.IsOffline == true ? 'Offline' : 'Online' }} " [ngStyle]="{
@@ -309,8 +314,8 @@
         ">
         Kaydet
       </button>
-      <!-- Eski istemci: il kimliği 1 (Kocaeli) iken Dara Güncelle gizli. Sunucuda karşılığı yok; kullanıcı kararı bekliyor (kantarConfig.ilId). -->
-      <button class="btn btn-warning" (click)="daraGuncelle()" *ngIf="ilId != 1 && !kantarConfig.serbestDokum"
+      <!-- Görünürlük belediyeye özel sunucu yeteneğidir (GET belediye: daraGuncellemeAcik; eski istemcideki il koşulunun yerine). -->
+      <button class="btn btn-warning" (click)="daraGuncelle()" *ngIf="daraGuncellemeAcik && !kantarConfig.serbestDokum"
         [disabled]="formData.Tonaj < 1000 || formData.Tonaj > 25000">
         <i class="fa-truck far fas pr-2"></i>Dara Güncelle
       </button>

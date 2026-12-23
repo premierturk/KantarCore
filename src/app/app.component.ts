@@ -60,7 +60,8 @@ export class AppComponent implements OnInit {
 
   /**
    * Çevrimdışı kuyruk: yalnız oturum varken ve çevrimiçiyken gönderilir (girişten sonra da çağrılır). Önceki sürümün kayıtları
-   * yeni sözleşmeyle gönderilemez; yalnız onlar kaldıysa pencere açılmaz (kayıtlar silinmez, ızgarada görünmeye devam eder).
+   * yeni sözleşmeyle gönderilemez: girişte yeni oturumdan önce eski uçlara gönderilir (EskiKuyruk); yalnız onlar kaldıysa
+   * pencere açılmaz (kayıtlar silinmez, ızgarada ve kalıcı uyarıda görünmeye devam eder).
    */
   checkOfflineRequests() {
     if (!AppNetworkStatus.isOffline && !this.kuyrukGonderiliyor && Oturum.belirtec()) {

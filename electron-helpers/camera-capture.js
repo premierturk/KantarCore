@@ -4,6 +4,17 @@ const os = require("os");
 const { spawn } = require("child_process");
 const axios = require("axios");
 
+/** Sertifika doğrulama hatası kodları (yalnız anlaşılır kayıt metni için; doğrulama atlanmaz). */
+const TLS_HATALARI = new Set([
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
 /**
  * Görseli HYBSCORE kantar ucuna yükler: POST {servis}/kantar-core/v1/dokum/{id}/gorsel (multipart, tek dosya, isteğe bağlı
  * "ad" alanı). Uç kantar oturumu ister: Angular tarafının gönderdiği belirteç "Authorization: Bearer" başlığıyla eklenir.
@@ -34,8 +45,8 @@ async function uploadImage(uploadUrl, token, filename, filePath, printToAngular)
     ]);
 
     console.log(`Uploading to ${uploadUrl}...`);
-    const https = require("https");
-    const httpsAgent = new https.Agent({ rejectUnauthorized: false });
+    // TLS sertifika doğrulaması açıktır (Node varsayılanı; 2026-12-23 kullanıcı kararı). Doğrulamayı atlayan seçenek / ajan
+    // yoktur: sunucu sertifikası geçersizse yükleme yapılmaz, hata aşağıda kayda yazılır.
 
     const headers = {
       "Content-Type": `multipart/form-data; boundary=${boundary}`,
@@ -43,10 +54,7 @@ async function uploadImage(uploadUrl, token, filename, filePath, printToAngular)
     if (token) headers.Authorization = `Bearer ${token}`;
 
     printToAngular("========== AXIOS POST GÖNDERİLİYOR ==========");
-    const response = await axios.post(uploadUrl, bodyBuffer, {
-      headers,
-      httpsAgent: httpsAgent,
-    });
+    const response = await axios.post(uploadUrl, bodyBuffer, { headers });
     printToAngular("========== AXIOS RESPONSE GELDİ ==========");
     printToAngular(`STATUS: ${response.status}`);
     printToAngular(`DATA: ${JSON.stringify(response.data)}`);
@@ -55,6 +63,8 @@ async function uploadImage(uploadUrl, token, filename, filePath, printToAngular)
   } catch (err) {
     printToAngular("========== AXIOS HATA ==========");
     printToAngular(`ERROR: ${err.message}`);
+    if (TLS_HATALARI.has(err.code))
+      printToAngular(`Sunucu TLS sertifikası doğrulanamadı (${err.code}); görsel yüklenmedi. Sunucu sertifikası geçerli ve güvenilir olmalıdır.`);
     console.error("Upload failed:", err.message);
     if (err.response) {
       printToAngular(`STATUS: ${err.response.status}`);

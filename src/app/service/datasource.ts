@@ -33,7 +33,10 @@ export interface IstekSecenekleri {
   yenidenDenendi?: boolean;
 }
 
-/** Çevrimdışı kuyruk kaydı (yeni sürüm). Eski sürümün kayıtları { url, data, type } biçimindedir ve gönderilmez. */
+/**
+ * Çevrimdışı kuyruk kaydı (yeni sürüm). Önceki sürümün kayıtları { url, data, type } biçimindedir; yeni sözleşmeyle gönderilmez,
+ * girişte eski uçlara gönderilir (geçici: EskiKuyruk).
+ */
 export interface CevrimdisiIstek {
   v: 2;
   yontem: 'POST' | 'PUT';
@@ -55,6 +58,8 @@ export interface KantarBelediye {
   logoYolu: string | null;
   /** Ceza / inşaat atığı (İ.ATK) yeteneği. */
   kantarCezaVeInsaatAtigi: boolean;
+  /** "Dara Güncelle" düğmesi gösterilir mi (belediyeye özel sunucu yeteneği). */
+  daraGuncellemeAcik?: boolean;
 }
 
 @Injectable({
@@ -211,6 +216,14 @@ export class DataSource {
   /** Ceza / İ.ATK düğmeleri: belediye yeteneği (bilinmiyorsa gizli; uç yine sunucuda denetlenir). */
   cezaVeInsaatAtigi(): boolean {
     return this.belediye()?.kantarCezaVeInsaatAtigi === true;
+  }
+
+  /**
+   * "Dara Güncelle" düğmesi: belediye yeteneği. Bilinmiyorsa (belediye bilgisi henüz alınmadı) gösterilir; sunucu varsayılanı
+   * da gösterimdir.
+   */
+  daraGuncellemeAcik(): boolean {
+    return this.belediye()?.daraGuncellemeAcik !== false;
   }
 
   /** Belediye logosu: sunucudaki göreli yol yayın adresiyle ({url}/HYS.WebApi/); tanımsız ya da yüklenemediyse varsayılan. */
@@ -372,7 +385,7 @@ export class DataSource {
    */
   async kuyrukKaydiGonder(kayit: any): Promise<ApiSonuc> {
     if (!kayit || kayit.v !== 2) {
-      return { success: false, mesaj: 'Önceki sürümde kaydedilmiş istek yeni sunucu sözleşmesiyle gönderilemez.' };
+      return { success: false, mesaj: 'Önceki sürümde kaydedilmiş istek yeni sunucu sözleşmesiyle gönderilemez (girişte eski uçla gönderilir).' };
     }
     const yontem = kayit.yontem === 'PUT' ? 'put' : 'post';
     return this.istek(yontem, kayit.yol, { govde: kayit.govde, sessiz: true });

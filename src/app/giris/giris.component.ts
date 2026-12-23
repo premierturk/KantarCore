@@ -6,6 +6,7 @@ import { GradientConfig } from '../app-config';
 import { KantarConfig } from '../helper/kantar-config';
 import { Oturum } from '../service/oturum';
 import { AppComponent } from '../app.component';
+import { EskiKuyruk } from '../service/eski-kuyruk';
 
 /**
  * Kantar girişi (HYBSCORE api/kantar-core/v1, İG-K2): kullanıcı adı + parola, gerekiyorsa güvenlik kodu (CAPTCHA) ve giriş
@@ -23,7 +24,8 @@ export class GirisComponent implements OnDestroy {
   constructor(
     public ds: DataSource,
     private router: Router,
-    public kantarConfig: KantarConfig
+    public kantarConfig: KantarConfig,
+    private eskiKuyruk: EskiKuyruk
   ) {
     this.gradientConfig = GradientConfig.config;
   }
@@ -94,6 +96,7 @@ export class GirisComponent implements OnDestroy {
         Notiflix.Notify.failure('Güvenlik kodunu giriniz.');
         return;
       }
+      await this.eskiKuyrukBosalt(kullaniciAdi, this.formData.password);
       const sonuc = await this.ds.post('oturum/giris', {
         kullaniciAdi,
         parola: this.formData.password,
@@ -109,6 +112,26 @@ export class GirisComponent implements OnDestroy {
     } finally {
       this.isLoading = false;
     }
+  }
+
+  /** Aynı kimlik bilgileriyle (güvenlik kodu / SMS adımlarında) eski giriş tekrarlanmaz. */
+  private eskiKuyrukDenenen: string | null = null;
+
+  /**
+   * GEÇİCİ (Legacy kaldırılınca silinir): önceki sürümden kalan çevrimdışı kayıtlar yeni oturum açılmadan önce eski uçlara
+   * gönderilir (EskiKuyruk). Başarısız olsa da giriş sürer; kalan kayıtlar silinmez, dashboard'da kalıcı uyarı gösterilir ve
+   * sonraki girişte yeniden denenir.
+   */
+  private async eskiKuyrukBosalt(kullaniciAdi: string, parola: string) {
+    const anahtar = `${kullaniciAdi}\n${parola}`;
+    if (this.eskiKuyrukDenenen === anahtar || this.eskiKuyruk.sayi() === 0) return;
+    this.eskiKuyrukDenenen = anahtar;
+    Notiflix.Notify.info('Önceki sürümden kalan çevrimdışı kayıtlar gönderiliyor...');
+    const s = await this.eskiKuyruk.bosalt(kullaniciAdi, parola);
+    if (s.kalan === 0) Notiflix.Notify.success(`Önceki sürümden kalan ${s.gonderilen} kayıt gönderildi.`);
+    // Kalıcı uyarı dashboard'dadır (kalan kayıt sayısı); bu bildirim girişin sonraki mesajıyla kapanabilir.
+    else Notiflix.Notify.warning(`Önceki sürümden ${s.gonderilen} kayıt gönderildi, ${s.kalan} kayıt gönderilemedi.`
+      + `${s.hata ? ' ' + s.hata : ''} Kayıtlar silinmedi.`, { timeout: 10000 });
   }
 
   async captchaYenile() {
