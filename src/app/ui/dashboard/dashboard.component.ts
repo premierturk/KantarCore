@@ -25,6 +25,22 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { SahaSecimiComponent } from './saha-secimi/saha-secimi.component';
 import onScan from 'onscan.js';
 import { FormControl, FormGroup } from '@angular/forms';
+import { AppNetworkStatus } from 'src/app/network-status';
+import {
+  aracGorunumu,
+  atikCinsiGorunumu,
+  ayniKimlik,
+  depolamaAlaniGorunumu,
+  firmaGorunumu,
+  nakitFirmaBul,
+  fisYazdirmaVerisi,
+  kamuFisSatiriGorunumu,
+  kontrolGorunumu,
+  raporSatiriGorunumu,
+  tkbGorunumu,
+  KANTAR_API_YOLU,
+} from 'src/app/service/kantar-sozlesme';
+import { Oturum } from 'src/app/service/oturum';
 
 let lastTagValue: string = '';
 let lastTagTimeVal: number = 0;
@@ -50,7 +66,6 @@ export class DashboardComponent implements OnInit {
   public mySelections: any[] = [];
   public selectedItem: any = {};
   static componentInstance: any;
-  private url: string = this.kantarConfig.serviceUrl;
   public ddPlaka: DropdownProps = new DropdownProps();
   public ddUrunData: DropdownProps = new DropdownProps();
   public ddFirma: DropdownProps = new DropdownProps();
@@ -85,7 +100,25 @@ export class DashboardComponent implements OnInit {
     evsel: false,
     sanayi: false,
   };
-  public user = JSON.parse(window.localStorage.getItem('user'));
+  /**
+   * Ceza / İ.ATK düğmeleri: belediyenin kantar cezası ve inşaat atığı yeteneği (GET belediye, eski "ilid === 1" yerine).
+   */
+  public get cezaVeInsaatAtigi(): boolean {
+    return this.ds.cezaVeInsaatAtigi();
+  }
+  /**
+   * Geçici, kullanıcı kararı bekliyor: eski istemcinin kalan iki il kuralı (1 = Kocaeli: "Dara Güncelle" ve dara uyarısı gizli;
+   * 57 = Malatya: plaka belge kısıtı yok). Sunucuda yetenek / ayar karşılığı yok; kantar ayarındaki "ilId" okunur (verilmezse
+   * null = il kuralı yok). Ceza / İ.ATK bu değeri okumaz.
+   */
+  public get ilId(): number | null {
+    const il = this.kantarConfig.ilId;
+    return il == null || (il as any) === '' ? null : Number(il);
+  }
+  /** Dökümün yapıldığı depolama alanı (Guid; ayar ya da oturumdaki kullanıcı alanı). */
+  public get depolamaAlanId(): string | null {
+    return this.ds.depolamaAlanId();
+  }
   public setinterval;
   public speedTestInterval;
   // public tcpInterval;
@@ -253,9 +286,11 @@ export class DashboardComponent implements OnInit {
       var indexEnd = barkodKontrol.indexOf('-KF');
       var fisTeslimId = barkodKontrol.substring(indexStart, indexEnd + 3);
       if (!this.formData.IsOffline) {
-        var kamuFis = await this.ds.post(`${this.url}/kantar/KamuFisKontrol`, {
-          FisTeslimId: parseInt(fisTeslimId.split('-')[1]),
+        // Bulunamayan / onayı aktif olmayan fiş: sunucu 400 + açıklama döner, ds bildirir (eski: 200 + null).
+        var kamuFis = await this.ds.post('kontrol/kamu-fis', {
+          fisNo: parseInt(fisTeslimId.split('-')[1]),
         });
+        if (kamuFis.success) kamuFis.data = kontrolGorunumu(kamuFis.data);
         if (kamuFis.success) {
           this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
             kamuFis.data.Araclar.some((a) => a.PlakaNo == x.PlakaNo),
@@ -280,17 +315,18 @@ export class DashboardComponent implements OnInit {
           this.barcode = '';
         }
       } else {
+        // Barkoddaki sayı basılı fiş numarasıdır (KF-{FisNo}-KF).
         var kamuFisListesi = this.kamuFisListesi.filter(
-          (x) => x.FisTeslimId == fisTeslimId.split('-')[1],
+          (x) => x.FisNo == fisTeslimId.split('-')[1],
         )[0];
         if (kamuFisListesi != undefined && kamuFisListesi != null) {
           this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
-            kamuFisListesi.Araclar.some((a) => a == x.AracId),
+            kamuFisListesi.Araclar.some((a) => ayniKimlik(a, x.AracId)),
           );
           this.belgeInterval();
-          this.formData.FirmaAdi = this.ddFirma.f_list.filter(
-            (x) => x.FirmaId == kamuFisListesi.FirmaId,
-          )[0].FirmaAdi;
+          this.formData.FirmaAdi =
+            kamuFisListesi.FirmaAdi ||
+            this.ddFirma.list.filter((x) => ayniKimlik(x.FirmaId, kamuFisListesi.FirmaId))[0]?.FirmaAdi;
         } else {
           this.ddPlaka.f_list = [];
           this.formData.FirmaAdi = null;
@@ -312,7 +348,7 @@ export class DashboardComponent implements OnInit {
           (x) => x.BelgeNo == barkodBelge,
         )[0];
         if (tasimaKabulKontrol != undefined && tasimaKabulKontrol != null) {
-          if (this.user.ilid !== 57) {
+          if (this.ilId !== 57) {
             this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
               tasimaKabulKontrol.IlceBelediyeler_TasimaKabul_Araclar.some(
                 (a) => a.PlakaNo == x.PlakaNo,
@@ -331,14 +367,15 @@ export class DashboardComponent implements OnInit {
         }
       } else {
         if (this.formData.BelgeNo != barkodBelge || this.barkodElleGiris) {
-          var kabulListesiSorgu = await this.ds.post(
-            `${this.url}/kantar/KabulBelgesiKontrolV2`,
-            { BelgeNo: barkodBelge, BarkodNo: barkodKontrol },
-          );
+          // Bulunamayan belge: sunucu 400 + açıklama döner, ds bildirir (eski: 200 + null).
+          var kabulListesiSorgu = await this.ds.post('kontrol/belge', {
+            belgeNo: barkodBelge,
+          });
+          if (kabulListesiSorgu.success)
+            kabulListesiSorgu.data = tkbGorunumu(kabulListesiSorgu.data);
           if (kabulListesiSorgu.success) {
             if (
-              this.kantarConfig.depolamaAlanId !=
-                kabulListesiSorgu.data.DepolamaAlanId &&
+              !ayniKimlik(this.depolamaAlanId, kabulListesiSorgu.data.DepolamaAlanId) &&
               kabulListesiSorgu.data.DepolamaAlanId != undefined &&
               kabulListesiSorgu.data.DepolamaAlanId != null
             ) {
@@ -352,7 +389,7 @@ export class DashboardComponent implements OnInit {
               //   data: null
               // });
             }
-            if (this.user.ilid !== 57) {
+            if (this.ilId !== 57) {
               this.ddPlaka.f_list = this.ddPlaka.list.filter((x) =>
                 kabulListesiSorgu.data.Araclar.some(
                   (a) => a.PlakaNo == x.PlakaNo,
@@ -372,9 +409,7 @@ export class DashboardComponent implements OnInit {
             this.belgeInterval();
             this.formData.FirmaAdi = kabulListesiSorgu.data.FirmaAdi;
           } else {
-            Notiflix.Notify.failure(
-              'Hatalı Belge Numarası (KabulBelgesiKontrolV2).',
-            );
+            // Hata metni sunucudan (ds bildirdi).
             this.formData.BarkodNo = '';
             this.formData.BelgeNo = '';
             this.barcode = '';
@@ -392,14 +427,15 @@ export class DashboardComponent implements OnInit {
       this.barkodTuru = 'Nakit Döküm';
       var firmId = barkodKontrol.split('A')[1];
       if (this.formData.IsOffline) {
-        var firma = this.ddFirma.f_list.filter((x) => x.FirmaId == firmId)[0];
+        // Barkoddaki firma numarası önbellekteki FirmaNo ile (Firmalar.OwnerId; çevrimiçi kontrolle aynı eşleme).
+        var firma = nakitFirmaBul(this.ddFirma.f_list, firmId);
         if (firma == null) {
           this.formData.BarkodNo = '';
           this.barcode = '';
           Notiflix.Notify.failure('Firma Bulunamadı');
           return;
         } else {
-          var araclist = JSON.parse(localStorage.getItem('araclistesi'));
+          var araclist = this.ddPlaka.list;
           var arac = araclist.filter((x) => x.FirmaAdi == firma.FirmaAdi);
           if (arac == null) {
             this.formData.BarkodNo = '';
@@ -415,10 +451,9 @@ export class DashboardComponent implements OnInit {
           this.formData.FirmaAdi = firma.FirmaAdi;
         }
       } else {
-        var nakitDokum = await this.ds.post(
-          `${this.url}/kantar/NakitDokumKontrol`,
-          { BelgeNo: firmId },
-        );
+        // Barkoddaki firma numarası; bulunamazsa sunucu 400 + açıklama döner (ds bildirir).
+        var nakitDokum = await this.ds.post('kontrol/nakit', { firmaNo: firmId });
+        if (nakitDokum.success) nakitDokum.data = kontrolGorunumu(nakitDokum.data);
         if (nakitDokum.success) {
           this.belgeInterval();
           this.formData.BelgeNo = barkodKontrol;
@@ -470,14 +505,15 @@ export class DashboardComponent implements OnInit {
         }
       } else {
         if (this.formData.BelgeNo != barkodBelge || this.barkodElleGiris) {
-          var kabulListesiSorgu = await this.ds.post(
-            `${this.url}/kantar/KabulBelgesiKontrolV2`,
-            { BelgeNo: barkodBelge, BarkodNo: barkodKontrol },
-          );
+          // Bulunamayan belge: sunucu 400 + açıklama döner, ds bildirir (eski: 200 + null).
+          var kabulListesiSorgu = await this.ds.post('kontrol/belge', {
+            belgeNo: barkodBelge,
+          });
+          if (kabulListesiSorgu.success)
+            kabulListesiSorgu.data = tkbGorunumu(kabulListesiSorgu.data);
           if (kabulListesiSorgu.success) {
             if (
-              this.kantarConfig.depolamaAlanId !=
-                kabulListesiSorgu.data.DepolamaAlanId &&
+              !ayniKimlik(this.depolamaAlanId, kabulListesiSorgu.data.DepolamaAlanId) &&
               kabulListesiSorgu.data.DepolamaAlanId != undefined &&
               kabulListesiSorgu.data.DepolamaAlanId != null
             ) {
@@ -509,9 +545,7 @@ export class DashboardComponent implements OnInit {
             this.belgeInterval();
             this.formData.FirmaAdi = kabulListesiSorgu.data.FirmaAdi;
           } else {
-            Notiflix.Notify.failure(
-              'Hatalı Belge Numarası (KabulBelgesiKontrolV2).',
-            );
+            // Hata metni sunucudan (ds bildirdi).
             this.formData.BarkodNo = '';
             this.formData.BelgeNo = '';
             this.barcode = '';
@@ -527,16 +561,14 @@ export class DashboardComponent implements OnInit {
       // ÇOKLU NAKİT DÖKÜM
       this.barkodTuru = 'Nakit Döküm';
       if (this.formData.IsOffline) {
-        var firma = this.ddFirma.f_list.filter(
-          (x) => x.FirmaId == barkodKontrol,
-        )[0];
+        var firma = nakitFirmaBul(this.ddFirma.f_list, barkodKontrol);
         if (firma == null) {
           this.formData.BarkodNo = '';
           this.barcode = '';
           Notiflix.Notify.failure('Firma Bulunamadı');
           return;
         } else {
-          var araclist = JSON.parse(localStorage.getItem('araclistesi'));
+          var araclist = this.ddPlaka.list;
           var arac = araclist.filter((x) => x.FirmaAdi == firma.FirmaAdi);
           if (arac == null) {
             this.formData.BarkodNo = '';
@@ -552,10 +584,8 @@ export class DashboardComponent implements OnInit {
           this.formData.FirmaAdi = firma.FirmaAdi;
         }
       } else {
-        var nakitDokum = await this.ds.post(
-          `${this.url}/kantar/NakitDokumKontrol`,
-          { BelgeNo: barkodKontrol },
-        );
+        var nakitDokum = await this.ds.post('kontrol/nakit', { firmaNo: barkodKontrol });
+        if (nakitDokum.success) nakitDokum.data = kontrolGorunumu(nakitDokum.data);
         if (nakitDokum.success) {
           this.belgeInterval();
           this.formData.BelgeNo = barkodKontrol;
@@ -629,7 +659,7 @@ export class DashboardComponent implements OnInit {
       )[0];
 
       if (aracEkliMi == null || aracEkliMi == undefined) {
-        if (this.user.ilid === 57) {
+        if (this.ilId === 57) {
           this.ddPlaka.f_list.push(arac);
         } else {
           this.formData.AracId = null;
@@ -667,7 +697,7 @@ export class DashboardComponent implements OnInit {
       }
 
       if (
-        this.user.ilid != 1 &&
+        this.ilId != 1 &&
         arac.IsDaraDegisimi &&
         this.formData.AracId != null &&
         this.formData.AracId != this.OgsAracId
@@ -713,31 +743,31 @@ export class DashboardComponent implements OnInit {
     const arac = this.ddPlaka.list.filter(
       (x) => x.AracId == this.formData.AracId,
     )[0];
+    if (!arac?.AracTakipId || AppNetworkStatus.isOffline) {
+      return;
+    }
+    // Yalnız uyarı: sonucu beklenmez, dökümü engellemez (hata sessiz).
     this.ds
-      .postNoMess(`${this.url}/Harita/GecmisIzlemeKabulParseliBul`, {
-        basTar: moment(),
-        bitTar: moment().subtract(1, 'hours'),
-        aracTakipId: arac?.AracTakipId,
-        ticket: null,
-      })
+      .post(
+        'rapor/gecmis-izleme',
+        {
+          aracTakipId: arac.AracTakipId,
+          baslangic: moment().subtract(1, 'hours').format(),
+          bitis: moment().format(),
+        },
+        false,
+        true,
+      )
       .then((result) => {
-        if (
-          result.success &&
-          result.data.List.length > 0 &&
-          result.data.List[0].BelgeNo != this.formData.BelgeNo
-        ) {
+        const ilk = result.success && result.data?.length > 0 ? result.data[0] : null;
+        if (ilk && ilk.belgeNo != this.formData.BelgeNo) {
           Notiflix.Notify.warning(
-            `${moment(new Date()).format('DD/MM/YYYY')} tarihinde ${result.data.List[0].BelgeNo} numaralı geçiş tespit edilmiştir`,
+            `${moment(new Date()).format('DD/MM/YYYY')} tarihinde ${ilk.belgeNo} numaralı geçiş tespit edilmiştir`,
           );
 
-          this.ds.postNoMess(
-            `${this.url}/Tanimlar/Log?referanceId=${0}&logText=${arac?.PlakaNo} Plakası için ${result.data.List[0].BelgeNo} nolu belge geçişi beklenirken ${this.formData.BelgeNo} nolu belge ile geçiş yapılmaya çalışıldı&logType=Kantar Belge Uyarısı&data=null`,
-            {
-              referanceId: 0,
-              logText: ` ${arac?.PlakaNo} Plakası için ${result.data.List[0].BelgeNo} nolu belge geçişi beklenirken ${this.formData.BelgeNo} nolu belge ile geçiş yapılmaya çalışıldı`,
-              logType: 'Kantar Belge Uyarısı',
-              data: null,
-            },
+          this.ds.islemLogu(
+            ` ${arac?.PlakaNo} Plakası için ${ilk.belgeNo} nolu belge geçişi beklenirken ${this.formData.BelgeNo} nolu belge ile geçiş yapılmaya çalışıldı`,
+            'Kantar Belge Uyarısı',
           );
         }
       })
@@ -746,98 +776,120 @@ export class DashboardComponent implements OnInit {
       });
   }
 
+  /**
+   * İG-K8: saatlik 10 MB hız testi. Arka planda çalışır, sonucu beklenmez (döküm kaydını geciktirmez); saatlik sınır
+   * localStorage zaman damgasıyla korunur. Sonuç ve hata işlem geçmişine eski metinle yazılır.
+   */
   public SpeedTest() {
     var speedTarih = localStorage.getItem('speedTest');
-    if (speedTarih != null) {
-      if (new Date(speedTarih).getTime() + 3600000 < new Date().getTime()) {
-        localStorage.setItem('speedTest', new Date().toString());
-        try {
-          const basTar = performance.now();
-          this.ds.getNoMessage(`${this.url}/donw10mb`).then(() => {
-            const bitTar = performance.now();
-            const apiSaniye = (bitTar - basTar) / 1000;
-            const dosyaBoyut = 10 * 1024 * 1024; // 10mb dosyayı byte a çeviriyorum
-            const speedMbps = (dosyaBoyut * 8) / (apiSaniye * 1000 * 1000);
-
-            // DEPOLAMA ALANI YAZILACAK LOGA
-            const logMsg = `${this.kantarConfig.kantarAdi} depolama alanında ${speedMbps.toFixed(2)} mbps speed test tespit edilmiştir`;
-            this.ds.postNoMess(
-              `${this.url}/Tanimlar/Log?referanceId=${0}&logText=${logMsg}&logType=Kantar Speed Test Hesabı&data=null`,
-              {
-                referanceId: 0,
-                logText: logMsg,
-                logType: 'Kantar Speed Test Hesabı',
-                data: null,
-              },
-            );
-          });
-        } catch (error) {
-          console.error('Hız testi sırasında bir hata oluştu:', error);
-          this.ds.postNoMess(
-            `${this.url}/Tanimlar/Log?referanceId=${0}&logText=Hız testi sırasında hata oluştu: ${error.message}&logType=Kantar Speed Test Hata&data=null`,
-            {
-              referanceId: 0,
-              logText: `Hız testi sırasında hata oluştu: ${error.message}`,
-              logType: 'Kantar Speed Test Hata',
-              data: null,
-            },
-          );
-        }
-      }
-    } else {
+    if (speedTarih == null) {
       localStorage.setItem('speedTest', new Date().toString());
+      return;
     }
+    if (new Date(speedTarih).getTime() + 3600000 >= new Date().getTime()) return;
+    if (AppNetworkStatus.isOffline) return;
+    localStorage.setItem('speedTest', new Date().toString());
+    this.ds
+      .hizTesti()
+      .then((apiSaniye) => {
+        const dosyaBoyut = 10 * 1024 * 1024; // 10mb dosyayı byte a çeviriyorum
+        const speedMbps = (dosyaBoyut * 8) / (apiSaniye * 1000 * 1000);
+
+        // DEPOLAMA ALANI YAZILACAK LOGA
+        const logMsg = `${this.kantarConfig.kantarAdi} depolama alanında ${speedMbps.toFixed(2)} mbps speed test tespit edilmiştir`;
+        this.ds.islemLogu(logMsg, 'Kantar Speed Test Hesabı');
+      })
+      .catch((error) => {
+        console.error('Hız testi sırasında bir hata oluştu:', error);
+        this.ds.islemLogu(
+          `Hız testi sırasında hata oluştu: ${error?.message}`,
+          'Kantar Speed Test Hata',
+        );
+      });
+  }
+
+  /** Araç listesi (İG-K7 artımlı senkron); seçim listeleri yeni nesnelerle güncellenir. */
+  private async aracListesiniYenile(tam = false, sessiz = false) {
+    const liste = (await this.ds.senkron('liste/arac', 'arac', 'aracId', tam, sessiz)).map(aracGorunumu);
+    this.listeyiGuncelle(this.ddPlaka, liste);
+    this.ddTumPlakalar = liste;
+  }
+
+  private listeyiGuncelle(dd: DropdownProps, liste: any[]) {
+    const filtresiz = dd.f_list === dd.list;
+    dd.list = liste;
+    if (filtresiz) dd.f_list = liste;
+  }
+
+  /**
+   * Çevrimdışı önbellek listeleri (İG-K7): araç ve firma artımlı; aktif taşıma kabul belgeleri ve kamu fişleri sunucudan her
+   * istekte tam liste gelir (önbellek değiştirilir). Silinen / pasifleşen / süresi dolan kayıtlar önbellekten çıkar.
+   */
+  private async listeleriYenile(tam: boolean, sessiz: boolean) {
+    const [araclar, firmalar, tkb, kamuFis] = await Promise.all([
+      this.ds.senkron('liste/arac', 'arac', 'aracId', tam, sessiz),
+      this.ds.senkron('tanim/firmalar', 'firma', 'firmaId', tam, sessiz),
+      this.kantarConfig.serbestDokum
+        ? Promise.resolve([])
+        : this.ds.senkron('liste/aktif-tkb', 'aktifTkb', 'belgeId', tam, sessiz),
+      this.kantarConfig.serbestDokum
+        ? Promise.resolve([])
+        : this.ds.senkron('liste/kamu-fisleri', 'kamuFis', 'fisTeslimId', tam, sessiz),
+    ]);
+    return {
+      araclar: araclar.map(aracGorunumu),
+      firmalar: firmalar.map(firmaGorunumu),
+      tkb: tkb.map(tkbGorunumu),
+      kamuFis: kamuFis.map(kamuFisSatiriGorunumu),
+    };
   }
 
   public async BindForm() {
     this.barkodElleGiris = this.kantarConfig.barkodOkuyucu;
+    // Belediye yetenekleri (ceza / İ.ATK) ve logo: girişten / açılıştan sonra bir kez (önbellekli, sessiz).
+    this.ds.belediyeYenile().then(() => this.ref.detectChanges()).catch(() => { });
 
     this.isLoading = true;
 
-    let araclistesiData,
-      firmaData,
-      kamuFisData,
-      tasimaKabulData,
-      depolamaAlaniData,
-      urunData;
-
-    [araclistesiData, firmaData, depolamaAlaniData] = await Promise.all([
-      this.ds.get(`${this.url}/kantar/araclistesi?EtiketNo=`),
-      this.ds.get(`${this.url}/FirmaListesiByCariHesapTuru`),
-      this.ds.get(
-        `${this.url}/kantar/DepolamaAlani?DepolamaAlaniId=${this.kantarConfig.depolamaAlanId}`,
-      ),
+    const alanId = this.depolamaAlanId;
+    if (!alanId) {
+      Notiflix.Notify.failure(
+        'Depolama alanı tanımlı değil. Kantar ayarlarında depolama alanı kimliğini giriniz.',
+      );
+    }
+    const [listeler, depolamaAlaniData] = await Promise.all([
+      this.listeleriYenile(true, false),
+      alanId
+        ? this.ds.onbellekliGet('tanim/depolama-alani', 'depolamaAlani', {
+          depolamaAlanId: alanId,
+        })
+        : Promise.resolve(null),
     ]);
     if (this.kantarConfig.serbestDokum) {
-      [urunData] = await Promise.all([
-        this.ds.get(`${this.url}/Tanimlar/AtikCinsi`),
-      ]);
+      const urunData = ((await this.ds.onbellekliGet<any[]>(
+        'tanim/atik-cinsleri',
+        'atikCinsleri',
+      )) ?? []).map(atikCinsiGorunumu);
       // Mardin Geldiği,Gittiği Yer
-      this.ddGeldigiGittigiYer = await this.ds.get(
-        `${this.url}/kantar/VehicleFromsTos`,
+      this.ddGeldigiGittigiYer = await this.ds.onbellekliGet(
+        'tanim/geldigi-gittigi-yer',
+        'geldigiGittigiYer',
       );
 
-      this.ddGeldigiYer = this.ddGeldigiGittigiYer.VehicleFroms;
-      this.ddGittigiYer = this.ddGeldigiGittigiYer.VehicleTos;
+      this.ddGeldigiYer = this.ddGeldigiGittigiYer?.geldigiYerler ?? [];
+      this.ddGittigiYer = this.ddGeldigiGittigiYer?.gittigiYerler ?? [];
 
-      kamuFisData = [];
-      tasimaKabulData = [];
       this.ddUrunData = new DropdownProps('AtikCinsi', urunData);
-    } else {
-      [kamuFisData, tasimaKabulData] = await Promise.all([
-        this.ds.get(`${this.url}/kantar/KamuFisListesiNew`),
-        this.ds.get(`${this.url}/kantar/TasimaKabulListesiAktif`),
-      ]);
     }
 
-    this.ddPlaka = new DropdownProps('PlakaNo', araclistesiData);
+    this.ddPlaka = new DropdownProps('PlakaNo', listeler.araclar);
     this.ddTumPlakalar = this.ddPlaka.list;
-    this.ddFirma = new DropdownProps('FirmaAdi', firmaData);
-    this.kamuFisListesi = kamuFisData;
-    this.tasimaKabulListesi = tasimaKabulData;
+    this.ddFirma = new DropdownProps('FirmaAdi', listeler.firmalar);
+    this.kamuFisListesi = listeler.kamuFis;
+    this.tasimaKabulListesi = listeler.tkb;
     this.isLoading = false;
 
-    this.depolamaAlani = depolamaAlaniData;
+    this.depolamaAlani = depolamaAlaniGorunumu(depolamaAlaniData);
     if (this.kantarConfig.serbestDokum) {
       this.plakaDisable = false;
     } else if (
@@ -849,20 +901,16 @@ export class DashboardComponent implements OnInit {
       }
     }
 
+    // 5 dakikada bir artımlı senkron (sonrasi = son yanıtın zamanı).
     this.setinterval = setInterval(async () => {
-      const araclistesiDataUpdate = await this.ds.get(
-        `${this.url}/kantar/araclistesi?EtiketNo=`,
-      );
+      const yeni = await this.listeleriYenile(false, true);
+      this.listeyiGuncelle(this.ddPlaka, yeni.araclar);
+      this.ddTumPlakalar = yeni.araclar;
+      this.listeyiGuncelle(this.ddFirma, yeni.firmalar);
       if (!this.kantarConfig.serbestDokum) {
-        const [tasimaKabulDataUpdate, kamuFisDataUpdate] = await Promise.all([
-          this.ds.get(`${this.url}/kantar/TasimaKabulListesiAktif`),
-          this.ds.get(`${this.url}/kantar/KamuFisListesiNew`),
-        ]);
-
-        this.tasimaKabulListesi = tasimaKabulDataUpdate;
-        this.kamuFisListesi = kamuFisDataUpdate;
+        this.tasimaKabulListesi = yeni.tkb;
+        this.kamuFisListesi = yeni.kamuFis;
       }
-      this.ddTumPlakalar = araclistesiDataUpdate;
       console.clear();
     }, 300000);
 
@@ -875,83 +923,44 @@ export class DashboardComponent implements OnInit {
     }
     this.clearSelections();
     if (this.basTar != undefined && this.bitTar != undefined) {
-      var query =
-        this.user.buyuksehirid +
-        '#' +
-        this.basTar.toUTCString() +
-        '#' +
-        this.bitTar.toUTCString() +
-        '#' +
-        this.formData.firmaId +
-        '#' +
-        this.kantarConfig.depolamaAlanId +
-        '#' +
-        '' +
-        '#' +
-        this.raporTuru.kamufis +
-        '#' +
-        this.raporTuru.dokumfisi +
-        '#' +
-        this.raporTuru.ozel +
-        '#' +
-        this.raporTuru.manueldokum +
-        '#' +
-        this.raporTuru.gerikazanim +
-        '#' +
-        'Hayir' +
-        '#' +
-        this.raporTuru.evsel +
-        '#' +
-        this.raporTuru.sanayi +
-        '#' +
-        this.user.userid;
-
-      var querySonKayit =
-        this.user.buyuksehirid +
-        '#' +
-        new Date().toUTCString() +
-        '#' +
-        new Date().toUTCString() +
-        '#' +
-        this.formData.firmaId +
-        '#' +
-        this.kantarConfig.depolamaAlanId +
-        '#' +
-        '' +
-        '#' +
-        this.raporTuru.kamufis +
-        '#' +
-        this.raporTuru.dokumfisi +
-        '#' +
-        this.raporTuru.ozel +
-        '#' +
-        this.raporTuru.manueldokum +
-        '#' +
-        this.raporTuru.gerikazanim +
-        '#' +
-        'Hayir' +
-        '#' +
-        this.raporTuru.evsel +
-        '#' +
-        this.raporTuru.sanayi +
-        '#' +
-        this.user.userid;
+      // Geri kazanım, evsel ve sanayi satırları yeni sözleşmede yoktur (KK22); kutular yalnız görünür kalır.
+      const params: any = {
+        baslangic: moment(this.basTar).format('YYYY-MM-DD'),
+        bitis: moment(this.bitTar).format('YYYY-MM-DD'),
+        ozel: this.raporTuru.ozel,
+        dokumFisi: this.raporTuru.dokumfisi,
+        kamuFis: this.raporTuru.kamufis,
+        manuel: this.raporTuru.manueldokum,
+      };
+      if (this.formData.firmaId) params.firmaId = this.formData.firmaId;
+      if (this.depolamaAlanId) params.depolamaAlanId = this.depolamaAlanId;
 
       this.isLoading = true;
-      this.list = await this.ds.get(
-        `${this.url}/ParaYukleme/GetRaporMulti?q=${btoa(query)}`,
-      );
+      let satirlar: any[];
+      if (AppNetworkStatus.isOffline) {
+        satirlar = this.ds.onbellekOku<any[]>('dokumRaporu') ?? [];
+      } else {
+        const r = await this.ds.get<any[]>('rapor/dokum', params);
+        if (r.success) {
+          satirlar = (r.data ?? []).map(raporSatiriGorunumu);
+          this.ds.onbellekYaz('dokumRaporu', satirlar);
+        } else {
+          satirlar = r.ag ? this.ds.onbellekOku<any[]>('dokumRaporu') ?? [] : [];
+        }
+      }
+      satirlar.forEach((x) => {
+        if (x.sort == null) x.sort = 1;
+      });
+      this.list = satirlar;
       this.isLoading = false;
 
-      var offlineKayit = JSON.parse(
-        window.localStorage.getItem('offlineRequests'),
-      ); // Offline kayıtların grid de sürekli gösteriminin sağlanması
-      if (offlineKayit != null) {
-        offlineKayit.forEach((element) => {
-          element.data.sort = 0;
-          this.list.push(element.data);
-        });
-      }
+      // Offline kayıtların grid de sürekli gösteriminin sağlanması (dara kayıtları gösterilmez).
+      this.ds.kuyruk().forEach((element) => {
+        const satir = element.v === 2 ? element.gorunum : element.data;
+        if (!satir) return;
+        satir.sort = 0;
+        this.list.push(satir);
+      });
       this.list = this.list.sort(function (a, b) {
         if (b.sort == a.sort)
           return (
@@ -1034,7 +1043,7 @@ export class DashboardComponent implements OnInit {
   public initializeFormData() {
     var IsOfflineBackUp = this.formData?.IsOffline;
     this.formData = {};
-    this.formData.IsOffline = IsOfflineBackUp;
+    this.formData.IsOffline = IsOfflineBackUp ?? AppNetworkStatus.isOffline;
     this.formData.BarkodNo = '';
     this.formData.Tonaj = 0;
     this.barcode = '';
@@ -1084,11 +1093,10 @@ export class DashboardComponent implements OnInit {
     if (willDelete.value != true) return;
 
     this.isLoading = true;
-    var result = await this.ds.get(
-      `${this.url}/kantar/ceza?HafriyatDokumId=${item.HafriyatDokumId}`,
-    );
+    // KK8: yalnız ceza yeteneği olan belediyede; diğerinde sunucu 400 + açıklama döner.
+    var result = await this.ds.post(`dokum/${item.HafriyatDokumId}/ceza`, null, false);
     this.isLoading = false;
-    if (result != null || result != undefined) {
+    if (result.success) {
       this.gridToPrint(item);
       this.BindGrid();
     }
@@ -1109,11 +1117,9 @@ export class DashboardComponent implements OnInit {
     if (willDelete.value != true) return;
 
     this.isLoading = true;
-    var result = await this.ds.get(
-      `${this.url}/kantar/cop?HafriyatDokumId=${item.HafriyatDokumId}`,
-    );
+    var result = await this.ds.post(`dokum/${item.HafriyatDokumId}/insaat-atigi`, null, false);
     this.isLoading = false;
-    if (result != null || result != undefined) {
+    if (result.success) {
       this.BindGrid();
     }
     this.selectedItem = null;
@@ -1130,32 +1136,9 @@ export class DashboardComponent implements OnInit {
     return result;
   }
 
-  public responseToPrint(data) {
-    if (data == null) return;
-    var print = data; //offline request response
-    if (data.fisno!) {
-      //web service response
-      print = {
-        KantarAdi: JSON.parse(window.localStorage.getItem('kantarConfig'))
-          .kantarAdi,
-        HafriyatDokumId: data.fisno,
-        IslemTarihi: data.islemtarihi + ' ' + data.islemsaat,
-        FirmaAdi: data.firma,
-        PlakaNo: data.plakano,
-        Tonaj: data.tonaj,
-        Dara: data.dara,
-        NetTonaj: data.net,
-        Tutar: data.tutar,
-        Bakiye: data.bakiye,
-        BelgeNo: data.belgeno,
-        BelgeMiktari: data.belgemik,
-        BelgeTopDok: data.belgetopdok,
-        BelgeKalMik: data.belgekalmik,
-        AtikCinsi: this.kantarConfig.serbestDokum ? data.atikCinsi : '',
-        GeldigiYer: this.kantarConfig.serbestDokum ? data.vehicleFrom : '',
-        GittigiYer: this.kantarConfig.serbestDokum ? data.vehicleTo : '',
-      };
-    }
+  /** Fiş yazdırma: data fiş şablonu alanlarıyla gelir (çevrimdışı kayıt ya da `fisYazdirmaVerisi` ile eşlenmiş döküm yanıtı). */
+  public responseToPrint(print) {
+    if (print == null) return;
 
     if (this._electronService.ipcRenderer)
       this._electronService.ipcRenderer.send('onprint', [print]);
@@ -1165,12 +1148,13 @@ export class DashboardComponent implements OnInit {
 
   public gridToPrint(data) {
     if (data == null) return;
-    else if (data.BelgeNo.includes('KF')) return;
+    else if (data.KamuFis === true) return;
 
     var print = {
       KantarAdi: JSON.parse(window.localStorage.getItem('kantarConfig'))
         .kantarAdi,
-      HafriyatDokumId: data.HafriyatDokumId,
+      // Basılı fiş numarası (kayıt kimliği Guid'dir).
+      HafriyatDokumId: data.FisNo,
       BelgeNo: data.BelgeNo,
       PlakaNo: data.PlakaNo,
       IslemTarihi: moment(new Date(data.IslemTarihi)).format(
@@ -1388,17 +1372,14 @@ export class DashboardComponent implements OnInit {
     if (willDelete.value != true) return;
 
     this.isLoading = true;
-    var result = await this.ds.post(`${this.url}/kantar/DaraDegisimi`, {
-      AracId: this.formData.AracId,
-      Dara: this.formData.Tonaj,
+    var result = await this.ds.daraKaydet(this.formData.AracId, {
+      dara: Math.round(Number(this.formData.Tonaj)),
+      dokumId: null,
     });
     this.isLoading = false;
     if (result.success) {
       this.initializeFormData();
-      this.ddPlaka = new DropdownProps(
-        'PlakaNo',
-        await this.ds.get(`${this.url}/kantar/araclistesi?EtiketNo=`),
-      );
+      await this.aracListesiniYenile();
     }
   }
 
@@ -1429,17 +1410,14 @@ export class DashboardComponent implements OnInit {
     if (willDelete.value != true) return;
 
     this.isLoading = true;
-    var result = await this.ds.post(`${this.url}/kantar/DaraDegisimi`, {
-      HafriyatDokumId: selectedItem.HafriyatDokumId,
-      AracId: this.formData.AracId,
-      Dara: this.formData.Tonaj,
+    // KK4: döküm darası (seçili kayıt) yalnız serbest döküm modunda; karar sunucudadır.
+    var result = await this.ds.daraKaydet(this.formData.AracId, {
+      dara: Math.round(Number(this.formData.Tonaj)),
+      dokumId: selectedItem.HafriyatDokumId,
     });
     this.isLoading = false;
     if (result.success) {
-      this.ddPlaka = new DropdownProps(
-        'PlakaNo',
-        await this.ds.get(`${this.url}/kantar/araclistesi?EtiketNo=`),
-      );
+      await this.aracListesiniYenile();
       this.BindGrid();
     }
   }
@@ -1468,7 +1446,7 @@ export class DashboardComponent implements OnInit {
       return;
     }
 
-    if (!this.kantarConfig.serbestDokum && this.user.ilid !== 57) {
+    if (!this.kantarConfig.serbestDokum && this.ilId !== 57) {
       var plakaNo = this.ddPlakaBelgeFilter.filter(
         (x) => x.AracId == this.formData.AracId,
       )[0];
@@ -1478,73 +1456,82 @@ export class DashboardComponent implements OnInit {
       }
     }
 
+    if (!this.depolamaAlanId) {
+      Notiflix.Notify.failure(
+        'Depolama alanı tanımlı değil. Kantar ayarlarında depolama alanı kimliğini giriniz.',
+      );
+      return;
+    }
+
     if (this.isLoading == false && this.aracTakipKontrol) {
       this.isLoading = true;
-      var result = await this.ds.post(
-        `${this.url}/kantar/hafriyatkabul/KabulBelgesi`,
-        {
-          AracId: this.formData.AracId,
-          FirmaId: null,
-          SahaId: sahaId,
-          UserId: this.user.userid,
-          BelgeNo: this.formData.BelgeNo,
-          BarkodNo: this.formData.BarkodNo,
-          DepolamaAlanId: this.kantarConfig.depolamaAlanId,
-          Tonaj: this.formData.Tonaj,
-          Dara: this.formData.Dara,
-          GirisCikis: 'Giriş',
-          isOffline: this.formData.IsOffline,
-          IslemTarihi: moment(new Date()).format('DD.MM.yyyy HH:mm'),
-          OgsPlakaNo: this.ogsPlakaNo,
-          AtikCinsiId: this.kantarConfig.serbestDokum
-            ? this.formData.AtikCinsiId
-            : null,
-          VehicleFrom: this.kantarConfig.serbestDokum
-            ? this.formData.GeldigiYer
-            : null,
-          VehicleTo: this.kantarConfig.serbestDokum
-            ? this.formData.GittigiYer
-            : null,
-        },
-      );
+      const kamuFis = this.barkodTuru == 'Kamu Fiş';
+      // POST dokum gövdesi; çevrimdışı kuyruğa da aynen yazılır ve değişmeden yeniden gönderilir (sunucu mükerrer kontrolü).
+      const govde = {
+        depolamaAlanId: this.depolamaAlanId,
+        aracId: this.formData.AracId,
+        sahaId: sahaId,
+        barkod: this.kantarConfig.serbestDokum
+          ? null
+          : this.formData.BarkodNo || this.formData.BelgeNo,
+        tonaj: Math.round(Number(this.formData.Tonaj) || 0),
+        dara: Math.round(Number(this.formData.Dara) || 0),
+        ogsPlakaNo: this.ogsPlakaNo,
+        cevrimdisi: this.formData.IsOffline === true,
+        islemZamani: moment().format(),
+        atikCinsiId: this.kantarConfig.serbestDokum
+          ? this.formData.AtikCinsiId
+          : null,
+        geldigiYer: this.kantarConfig.serbestDokum
+          ? this.formData.GeldigiYer
+          : null,
+        gittigiYer: this.kantarConfig.serbestDokum
+          ? this.formData.GittigiYer
+          : null,
+      };
+      var result = await this.ds.dokumKaydet(govde, kamuFis, this.formData.BelgeNo);
       this.isLoading = false;
-      if (this.barkodTuru != 'Kamu Fiş') {
-        this.responseToPrint(result.data);
+      if (result.success && result.data && !result.cevrimdisi && result.data.mukerrer) {
+        Notiflix.Notify.info('Bu döküm daha önce kaydedilmiş; kayıtlı fiş kullanıldı.');
+      }
+      if (result.success && !kamuFis && !(result.data && result.data.kamuFis === true)) {
+        this.responseToPrint(
+          result.cevrimdisi
+            ? result.data
+            : fisYazdirmaVerisi(result.data, this.kantarConfig.kantarAdi, this.kantarConfig.serbestDokum),
+        );
       }
       if (result.success) {
-        if (this.list.length < 1) {
-          var depolamaDurum = this.ds.post(`${this.url}/DepolamaAlaniDurum`, {
-            DepolamaAlaniDurumId: 0,
-            DepolamaAlanId: this.kantarConfig.depolamaAlanId,
-            Tarih: new Date(),
-            DepolamaAlaniStatuId: '1',
-            Durum: '',
-            SMSDurum: false,
-            Aciklama: '',
-            Active: null,
-            CreateUserId: this.user.userid,
-            CreateDate: new Date(),
-          });
+        if (this.list.length < 1 && !result.cevrimdisi) {
+          // Alanın günlük durumu (AÇIK); arka planda, sonucu beklenmez.
+          this.ds.post(
+            'rapor/depolama-alani-durum',
+            { depolamaAlanId: this.depolamaAlanId, acik: true, aciklama: '' },
+            false,
+            true,
+          );
         }
 
         if (this._electronService.ipcRenderer) {
           this._electronService.ipcRenderer.send('bariyer');
         }
         console.log(`Kamera length : ${this.kantarConfig.cameras.length}`);
-        if (this.kantarConfig.cameras && this.kantarConfig.cameras.length > 0) {
+        // Kamera görseli yalnız sunucuya kaydedilmiş dökümde (kayıt kimliği gerekir); Electron yardımcısı oturum belirteciyle yükler.
+        if (
+          this.kantarConfig.cameras &&
+          this.kantarConfig.cameras.length > 0 &&
+          !result.cevrimdisi &&
+          result.data?.id &&
+          this._electronService.ipcRenderer
+        ) {
           console.log(`IPC Renderer : ${this._electronService.ipcRenderer}`);
 
-          const plaka =
-            result.data && (result.data.plakano || result.data.PlakaNo)
-              ? result.data.plakano || result.data.PlakaNo
-              : 'BilinmeyenPlaka';
-          const absoluteApiUrl = `${this.url}/kantar/DokumGorsel`;
+          const plaka = result.data.plakaNo ? result.data.plakaNo : 'BilinmeyenPlaka';
           this._electronService.ipcRenderer.send('capture-cameras', {
             plaka: plaka,
             cameras: this.kantarConfig.cameras,
-            uploadUrl: absoluteApiUrl,
-            id: result.data.fisno,
-            isHafriyatDokum: result.data.isHafriyatDokum,
+            uploadUrl: `${this.kantarConfig.serviceUrl}/${KANTAR_API_YOLU}/dokum/${result.data.id}/gorsel`,
+            token: Oturum.belirtec(),
           });
         }
 

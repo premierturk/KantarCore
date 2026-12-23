@@ -25,6 +25,8 @@ export class OfflineRequestsComponent implements OnInit {
   public speed: string;
   public animation: ProgressBarAnimation = { duration: 2000 }
   public finished: boolean = false;
+  /** Gönderilemeyip kuyrukta kalan kayıt sayısı. */
+  public kalan: number = 0;
 
   public label: LabelSettings = {
     format: (value: number): string => {
@@ -37,19 +39,34 @@ export class OfflineRequestsComponent implements OnInit {
     this.main();
   }
 
+  /**
+   * Kuyruktaki kayıtlar sırayla gönderilir (api/kantar-core/v1). Başarılı (sunucu aynı dökümü tanıyıp önceki fişi "mukerrer" ile
+   * döndürdüyse de) kayıt kuyruktan çıkar; ret (400) ve bağlantı hatasında kayıt sunucu mesajıyla kalır; oturum düştüyse (401)
+   * gönderim durur, kalan kayıtlar korunur. Önceki sürümün kayıtları gönderilmez, silinmez.
+   */
   public async main() {
-    this.list = JSON.parse(window.localStorage.getItem("offlineRequests"));
+    this.list = this.ds.kuyruk();
+    const ilkSayi = this.list.length;
     for (let i = 0; i < this.list.length; i++) {
       const request = this.list[i];
-      var res;
-      if (request.type == "POST") res = await this.ds.postNoMess(request.url, request.data);
-      if (request.type == "PUT") res = await this.ds.putNoMess(request.url, request.data);
+      const res = await this.ds.kuyrukKaydiGonder(request);
 
       if (res.success) this.list[i] = null;
+      else {
+        if (request) {
+          request.sonuc = res.mesaj;
+          if (request.gorunum) request.gorunum.sonuc = res.mesaj;
+          else if (request.data) request.data.sonuc = res.mesaj;
+        }
+        if (res.status === 401) break;
+      }
       this.percent = ((i + 1) / this.list.length) * 100;
     }
-    this.list = this.list.filter(a => a != null);
-    window.localStorage.setItem("offlineRequests", JSON.stringify(this.list));
+    // Gönderim sırasında kuyruğa eklenen kayıtlar (çevrimdışına düşülürse) korunur.
+    this.list = this.list.filter(a => a != null).concat(this.ds.kuyruk().slice(ilkSayi));
+    this.ds.kuyrukYaz(this.list);
+    this.kalan = this.list.length;
+    this.percent = 100;
     this.finished = true;
   }
 

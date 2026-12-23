@@ -4,18 +4,14 @@ const os = require("os");
 const { spawn } = require("child_process");
 const axios = require("axios");
 
-async function uploadImage(
-  uploadUrl,
-  id,
-  isHafriyatDokum,
-  filename,
-  filePath,
-  printToAngular,
-) {
+/**
+ * Görseli HYBSCORE kantar ucuna yükler: POST {servis}/kantar-core/v1/dokum/{id}/gorsel (multipart, tek dosya, isteğe bağlı
+ * "ad" alanı). Uç kantar oturumu ister: Angular tarafının gönderdiği belirteç "Authorization: Bearer" başlığıyla eklenir.
+ */
+async function uploadImage(uploadUrl, token, filename, filePath, printToAngular) {
   try {
     printToAngular("========== UPLOAD IMAGE BAŞLADI ==========");
     printToAngular(`UPLOAD URL: ${uploadUrl}`);
-    printToAngular(`ID: ${id}`);
     printToAngular(`FILE: ${filePath}`);
     const boundary =
       "----WebKitFormBoundary" + Math.random().toString(36).substring(2);
@@ -23,22 +19,12 @@ async function uploadImage(
 
     const bodyBuffer = Buffer.concat([
       Buffer.from(`--${boundary}\r\n`),
-      Buffer.from(`Content-Disposition: form-data; name="Id"\r\n\r\n`),
-      Buffer.from(`${id || 0}\r\n`),
-
-      Buffer.from(`--${boundary}\r\n`),
-      Buffer.from(
-        `Content-Disposition: form-data; name="IsHafriyatDokum"\r\n\r\n`,
-      ),
-      Buffer.from(`${isHafriyatDokum != null ? isHafriyatDokum : ""}\r\n`),
-
-      Buffer.from(`--${boundary}\r\n`),
-      Buffer.from(`Content-Disposition: form-data; name="Name"\r\n\r\n`),
+      Buffer.from(`Content-Disposition: form-data; name="ad"\r\n\r\n`),
       Buffer.from(`${filename}\r\n`),
 
       Buffer.from(`--${boundary}\r\n`),
       Buffer.from(
-        `Content-Disposition: form-data; name="File"; filename="${filename}"\r\n`,
+        `Content-Disposition: form-data; name="dosya"; filename="${filename}"\r\n`,
       ),
       Buffer.from(`Content-Type: image/jpeg\r\n\r\n`),
       fileBuffer,
@@ -51,23 +37,14 @@ async function uploadImage(
     const https = require("https");
     const httpsAgent = new https.Agent({ rejectUnauthorized: false });
 
-    printToAngular("========== HTTPS TEST BAŞLADI ==========");
-
-    https
-      .get("https://hybs.mardin.bel.tr", { agent: httpsAgent }, (res) => {
-        printToAngular(`HTTPS TEST STATUS: ${res.statusCode}`);
-        res.resume();
-      })
-      .on("error", (err) => {
-        printToAngular(`HTTPS TEST ERROR: ${err.message}`);
-        console.error("HTTPS TEST ERROR:", err);
-      });
+    const headers = {
+      "Content-Type": `multipart/form-data; boundary=${boundary}`,
+    };
+    if (token) headers.Authorization = `Bearer ${token}`;
 
     printToAngular("========== AXIOS POST GÖNDERİLİYOR ==========");
     const response = await axios.post(uploadUrl, bodyBuffer, {
-      headers: {
-        "Content-Type": `multipart/form-data; boundary=${boundary}`,
-      },
+      headers,
       httpsAgent: httpsAgent,
     });
     printToAngular("========== AXIOS RESPONSE GELDİ ==========");
@@ -78,9 +55,6 @@ async function uploadImage(
   } catch (err) {
     printToAngular("========== AXIOS HATA ==========");
     printToAngular(`ERROR: ${err.message}`);
-    const errMsg = err.response
-      ? JSON.stringify(err.response.data)
-      : err.message;
     console.error("Upload failed:", err.message);
     if (err.response) {
       printToAngular(`STATUS: ${err.response.status}`);
@@ -97,8 +71,8 @@ class CameraCapture {
     const printToAngular = mainJs.printToAngular;
 
     try {
-      const { plaka, cameras, uploadUrl, id, isHafriyatDokum } = payload || {};
-      console.log("Kamera yakalama baslatildi...", payload);
+      const { plaka, cameras, uploadUrl, token } = payload || {};
+      console.log("Kamera yakalama baslatildi...", { plaka, uploadUrl, kamera: cameras ? cameras.length : 0 }); // belirteç loglanmaz
 
       const targetDir = os.tmpdir();
       printToAngular(`Gecici hedef dizin: ${targetDir}`);
@@ -217,8 +191,7 @@ class CameraCapture {
               if (finalUploadUrl) {
                 await uploadImage(
                   finalUploadUrl,
-                  id,
-                  isHafriyatDokum,
+                  token,
                   filename,
                   outputPath,
                   printToAngular,

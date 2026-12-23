@@ -13,6 +13,11 @@ import { DashboardComponent } from './ui/dashboard/dashboard.component';
 import { AppNetworkStatus } from './network-status';
 import { enableProdMode, isDevMode } from '@angular/core';
 import { environment } from 'src/environments/environment';
+import { Oturum } from './service/oturum';
+
+/** Önceki sürümün (eski kantar API) önbellek anahtarları: yeni sözleşmeyle uyumsuz, yalnız önbellek; silinir. */
+const ESKI_ONBELLEK = ['user', 'araclistesi', 'FirmaListesiByCariHesapTuru', 'DepolamaAlani', 'AtikCinsi',
+  'VehicleFromsTos', 'KamuFisListesiNew', 'TasimaKabulListesiAktif', 'GetRaporMulti', 'GridNowDateData'];
 @Component({
   selector: 'app-root',
   templateUrl: './app.component.html',
@@ -51,19 +56,27 @@ export class AppComponent implements OnInit {
   }
 
 
+  private kuyrukGonderiliyor = false;
+
+  /**
+   * Çevrimdışı kuyruk: yalnız oturum varken ve çevrimiçiyken gönderilir (girişten sonra da çağrılır). Önceki sürümün kayıtları
+   * yeni sözleşmeyle gönderilemez; yalnız onlar kaldıysa pencere açılmaz (kayıtlar silinmez, ızgarada görünmeye devam eder).
+   */
   checkOfflineRequests() {
-    if (!AppNetworkStatus.isOffline) {
+    if (!AppNetworkStatus.isOffline && !this.kuyrukGonderiliyor && Oturum.belirtec()) {
       var s = window.localStorage.getItem("offlineRequests");
       if (s == null) return;
 
       var list = JSON.parse(s);
-      if (list.length == 0) return;
+      if (!Array.isArray(list) || !list.some((x) => x && x.v === 2)) return;
 
+      this.kuyrukGonderiliyor = true;
       const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent);
       modalRef.result.then(() => {
+        this.kuyrukGonderiliyor = false;
         this.ngOnInit();
 
-      });
+      }, () => (this.kuyrukGonderiliyor = false));
     }
   }
 
@@ -74,8 +87,9 @@ export class AppComponent implements OnInit {
     }
 
 
-    const userStorage = JSON.parse(window.localStorage.getItem('user'));
-    if (userStorage == null || userStorage === 'null' || userStorage == undefined) {
+    ESKI_ONBELLEK.forEach((k) => window.localStorage.removeItem(k));
+    // Oturumun geçerliliğine sunucu karar verir (401 → giriş); istemci saati yalnız yenileme zamanı için kullanılır.
+    if (Oturum.get() == null) {
       this.rout.navigate(['giris']);
     }
     else {

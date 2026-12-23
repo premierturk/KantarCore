@@ -1,10 +1,11 @@
 import axios from 'axios';
 import * as moment from 'moment';
 
+// HYBSCORE api/kantar-core/v1: istek gövdeleri JSON'dur. Oturum belirteci (JWT) her istekte DataSource tarafından
+// "Authorization: Bearer ..." başlığıyla verilir; oturum yenilenince eski belirteç kalmasın diye varsayılan başlık yoktur.
 const instance = axios.create({
   headers: {
-    'X-Custom-Header': 'foobar',
-    'Content-type': 'application/x-www-form-urlencoded; charset=utf-8',
+    'Content-type': 'application/json; charset=utf-8',
     'Accept': 'application/json; charset=utf-8'
   }
 
@@ -29,7 +30,7 @@ function handleDates(body: any) {
 }
 
 instance.interceptors.response.use(function (response) {
-  if (response.data.data !== undefined) {
+  if (response.data && response.data.data !== undefined) {
     handleDates(response.data.data);
   }
   return response;
@@ -37,11 +38,6 @@ instance.interceptors.response.use(function (response) {
   return Promise.reject(error);
 });
 
-const strUser = window.localStorage.getItem('user');
-if (strUser !== null && strUser !== 'null' && strUser != undefined && strUser != "undefined") {
-  const user: any = JSON.parse(strUser);
-  instance.defaults.headers.common.Authorization = `Bearer ${user.authtoken}`;
-  instance.defaults.responseEncoding = 'utf8'; // default
-}
+instance.defaults.responseEncoding = 'utf8'; // default
 
 export default instance;

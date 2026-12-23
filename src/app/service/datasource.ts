@@ -6,6 +6,56 @@ import * as Notiflix from 'node_modules/notiflix/dist/notiflix-3.2.6.min.js';
 import { Router } from '@angular/router';
 import { AppNetworkStatus } from '../network-status';
 import * as moment from 'moment';
+import { KantarConfig, VARSAYILAN_LOGO } from '../helper/kantar-config';
+import { Oturum } from './oturum';
+import { KANTAR_API_YOLU, aracGorunumu, atikCinsiGorunumu, ayniKimlik, guidMi, kimlik } from './kantar-sozlesme';
+
+/** HYBSCORE api/kantar-core/v1 çağrısının sonucu. data: yanıt zarfındaki "model" (204'te null). */
+export interface ApiSonuc<T = any> {
+  success: boolean;
+  data?: T;
+  status?: number;
+  mesaj?: string;
+  /** Sunucuya ulaşılamadı (yanıt yok). */
+  ag?: boolean;
+  /** Döküm çevrimdışı kuyruğa alındı. */
+  cevrimdisi?: boolean;
+}
+
+export interface IstekSecenekleri {
+  govde?: any;
+  params?: any;
+  /** Hata bildirimi gösterilmez (arka plan çağrıları). */
+  sessiz?: boolean;
+  /** Başarıda "Başarılı" bildirimi. */
+  basariMesaji?: boolean;
+  /** İç kullanım: 401 sonrası tek yeniden deneme yapıldı. */
+  yenidenDenendi?: boolean;
+}
+
+/** Çevrimdışı kuyruk kaydı (yeni sürüm). Eski sürümün kayıtları { url, data, type } biçimindedir ve gönderilmez. */
+export interface CevrimdisiIstek {
+  v: 2;
+  yontem: 'POST' | 'PUT';
+  yol: string;
+  govde: any;
+  /** Izgarada gösterilen satır (döküm); dara kaydında yok. */
+  gorunum?: any;
+  sonuc?: string;
+}
+
+const KUYRUK = 'offlineRequests';
+const ONBELLEK = 'kc_';
+const ANONIM_UCLAR = /^(oturum\/(giris|captcha|captcha-gerekli|sms-dogrula|sms-yeniden)|saglik|belediye)$/;
+
+/** GET belediye (anonim): belediye görünümü ve kantar yetenekleri (il kimliği yok). */
+export interface KantarBelediye {
+  belediyeAdi: string | null;
+  /** Sunucu köküne göreli logo yolu; tanımsızsa null (paketteki varsayılan logo). */
+  logoYolu: string | null;
+  /** Ceza / inşaat atığı (İ.ATK) yeteneği. */
+  kantarCezaVeInsaatAtigi: boolean;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -14,332 +64,375 @@ export class DataSource {
   public gradientConfig: any;
   router: Router;
   public loading: boolean;
+  private yenileme: Promise<void> | null = null;
 
-  constructor(private dialogService: DialogService, private rout: Router) {
+  constructor(private dialogService: DialogService, private rout: Router, private kantarConfig: KantarConfig) {
     this.gradientConfig = GradientConfig.config;
     this.router = rout;
     Notiflix.Notify.init({
       showOnlyTheLastOne: true,
     });
+    // Uzun vardiya (İG-K3): oturum süresinin yarısı geçince çevrimiçiyken yenilenir.
+    setInterval(() => this.oturumYenilemeKontrol(), 60000);
   }
 
-  async login(url: string, data: any) {
-    try {
+  // ---------------------------------------------------------------- temel istek
 
-      var username = data.split('&')[1].replace("username=", "")
-      var password = data.split('&')[2].replace("password=", "")
-      const params = new URLSearchParams()
-      params.append('grant_type', 'password')
-      params.append('username', username)
-      params.append('password', password)
-      params.append('IsMobile', "true")
-
-
-
-
-      const resp = await httpClient.post(url, params);
-      if (resp.status == 200) {
-        Notiflix.Notify.success('Hoşgeldiniz');
-      } else {
-        Notiflix.Notify.failure('Hata oluştu');
-      }
-
-      return resp.data;
-    } catch (err) {
-      this.handleErrorResponse(err);
-      return err;
-    }
+  private apiKok(): string {
+    return `${this.kantarConfig.serviceUrl}/${KANTAR_API_YOLU}`;
   }
 
-  async get(url: string) {
-    const localStorageName = url.split("?")[0].split("/").pop();
-    if (AppNetworkStatus.isOffline) return JSON.parse(window.localStorage.getItem(localStorageName));
+  async istek<T = any>(yontem: 'get' | 'post' | 'put', yol: string, s: IstekSecenekleri = {}): Promise<ApiSonuc<T>> {
+    // Anonim uçlara (giriş adımları, sağlık) eski / süresi dolmuş belirteç gönderilmez.
+    const anonim = ANONIM_UCLAR.test(yol);
+    const belirtec = anonim ? null : Oturum.belirtec();
     try {
-      const resp = await httpClient.get(url);
-
-      if (resp.status == 200) {
-        window.localStorage.setItem(localStorageName, JSON.stringify(resp.data));
-      } else {
-        Notiflix.Notify.failure(resp.data.toString());
-      }
-      return resp.data;
-    } catch (err) {
-      this.handleErrorResponse(err);
-      return err;
-    }
-  }
-
-  async getNoStorage(url: string) {
-
-    try {
-      const resp = await httpClient.get(url);
-
-      if (resp.status != 200) {
-        Notiflix.Notify.failure(resp.data.toString());
-      }
-
-      return resp;
-    } catch (err) {
-      this.handleErrorResponse(err);
-      return err;
-    }
-  }
-
-
-
-  async getResponse(url: string) {
-    const localStorageName = url.split("?")[0].split("/").pop();
-    if (AppNetworkStatus.isOffline) return JSON.parse(window.localStorage.getItem(localStorageName));
-    try {
-      const resp = await httpClient.get(url);
-
-      if (resp.status == 200) {
-        window.localStorage.setItem(localStorageName, JSON.stringify(resp.data));
-      } else {
-        Notiflix.Notify.failure(resp.data.toString());
-      }
-      return resp;
-    } catch (err) {
-      this.handleErrorResponse(err);
-      return err;
-    }
-  }
-
-
-  async getNoMessage(url: string) {
-    if (AppNetworkStatus.isOffline) return JSON.parse(window.localStorage.getItem("GridNowDateData"));
-    try {
-      const resp = await httpClient.get(url);
-
-      resp.data = resp.data.sort(function (a, b) {
-        return Date.parse(b.IslemTarihi) - Date.parse(a.IslemTarihi);
+      const resp = await httpClient.request({
+        method: yontem,
+        url: `${this.apiKok()}/${yol}`,
+        data: s.govde,
+        params: s.params,
+        headers: belirtec ? { Authorization: `Bearer ${belirtec}` } : {},
       });
-      if (resp.status == 200) {
-        window.localStorage.setItem("GridNowDateData", JSON.stringify(resp.data));
-      } else {
-        Notiflix.Notify.failure(resp.data.toString());
-      }
-      return resp.data;
+      const govde = resp.data;
+      const model = resp.status === 204 ? null : govde && typeof govde === 'object' && 'model' in govde ? govde.model : govde;
+      if (s.basariMesaji) Notiflix.Notify.success('Başarılı');
+      return { success: true, data: model, status: resp.status };
     } catch (err) {
-      this.handleErrorResponse(err);
-      return err;
+      const status = err?.response?.status;
+      if (status === 401 && belirtec && !s.yenidenDenendi) {
+        // Oturum yenilenirken eski belirteçle giden istek: yeni belirteçle bir kez yeniden denenir.
+        if (this.yenileme) await this.yenileme.catch(() => { });
+        const guncel = Oturum.belirtec();
+        if (guncel && guncel !== belirtec) return this.istek<T>(yontem, yol, { ...s, yenidenDenendi: true });
+      }
+      return this.hataIsle(err, s, belirtec);
     }
   }
 
-  async post(url: string, data: any) {
-    if (AppNetworkStatus.isOffline) return this.offlinePost(url, data);
-    try {
-      var success = false;
-      const resp = await httpClient.post(url, data);
-      if (resp.status == 200) {
-        success = true;
-        Notiflix.Notify.success('Başarılı');
-      } else {
-        Notiflix.Notify.failure(resp.data.toString());
+  private hataIsle(err: any, s: IstekSecenekleri, belirtec: string | null): ApiSonuc {
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+    const sunucuMesaji = data && typeof data === 'object' && typeof data.errorMessage === 'string' && data.errorMessage
+      ? data.errorMessage
+      : typeof data === 'string' && data.length < 300 ? data : null;
+    let mesaj: string;
+    if (!err?.response) {
+      mesaj = 'Sunucuya ulaşılamadı.';
+    } else if (status === 401) {
+      mesaj = 'Oturumunuz sona erdi. Lütfen tekrar giriş yapınız.';
+      if (belirtec && Oturum.belirtec() === belirtec) this.oturumuSonlandir();
+      Notiflix.Notify.failure(mesaj);
+      return { success: false, status, mesaj };
+    } else if (status === 403) {
+      mesaj = sunucuMesaji || 'Bu işlem için yetkiniz bulunmamaktadır.';
+    } else if (status === 429) {
+      mesaj = 'Çok fazla istek gönderildi. Lütfen biraz sonra tekrar deneyiniz.';
+    } else if (status === 400) {
+      mesaj = sunucuMesaji || 'İşlem yapılamadı.';
+    } else if (status === 404) {
+      mesaj = 'İstenen işlem sunucuda bulunamadı.';
+    } else {
+      mesaj = sunucuMesaji || `Sunucu hatası (${status}).`;
+    }
+    if (!s.sessiz) Notiflix.Notify.failure(mesaj);
+    return { success: false, status, mesaj, ag: !err?.response };
+  }
+
+  get<T = any>(yol: string, params?: any, sessiz = false) {
+    return this.istek<T>('get', yol, { params, sessiz });
+  }
+
+  post<T = any>(yol: string, govde: any, basariMesaji = true, sessiz = false) {
+    return this.istek<T>('post', yol, { govde, basariMesaji, sessiz });
+  }
+
+  put<T = any>(yol: string, govde: any, basariMesaji = true, sessiz = false) {
+    return this.istek<T>('put', yol, { govde, basariMesaji, sessiz });
+  }
+
+  // ---------------------------------------------------------------- oturum
+
+  /** 401: oturum temizlenir ve giriş ekranına gidilir. Çevrimdışı kuyruk ve önbellekler korunur. */
+  oturumuSonlandir() {
+    Oturum.temizle();
+    this.router.navigate(['giris']);
+  }
+
+  oturumYenile(): Promise<void> {
+    if (this.yenileme) return this.yenileme;
+    this.yenileme = (async () => {
+      const r = await this.istek('post', 'oturum/yenile', { sessiz: true, yenidenDenendi: true });
+      if (r.success && r.data?.oturum) Oturum.kaydet(r.data.oturum);
+    })().finally(() => (this.yenileme = null));
+    return this.yenileme;
+  }
+
+  oturumYenilemeKontrol() {
+    if (!AppNetworkStatus.isOffline && Oturum.yenilenmeli()) this.oturumYenile();
+  }
+
+  /** Yalnız bu oturumu kapatır (İG-K3b); sunucuya ulaşılamasa da yerel oturum temizlenir. */
+  async cikis() {
+    if (!AppNetworkStatus.isOffline && Oturum.belirtec())
+      await this.istek('post', 'oturum/cikis', { sessiz: true, yenidenDenendi: true });
+    Oturum.temizle();
+  }
+
+  // ---------------------------------------------------------------- belediye (anonim; il bağımsızlığı)
+
+  private belediyeIstegi: Promise<KantarBelediye | null> | null = null;
+  /** Yüklenemeyen logo adresi (bir kez varsayılana düşülür). */
+  private hataliLogo: string | null = null;
+
+  /** Son bilinen belediye görünümü (önbellekte; çevrimdışı açılışta da kullanılır). */
+  belediye(): KantarBelediye | null {
+    return this.onbellekOku<KantarBelediye>('belediye');
+  }
+
+  /**
+   * Belediye görünümünü sunucudan yeniler ve saklar (giriş ekranı açılışı ve giriş sonrası; anonim uç giriş hız kovasını
+   * kullandığı için periyodik senkrona alınmaz). Çevrimdışıyken ya da hata olursa saklanan değer döner.
+   */
+  belediyeYenile(): Promise<KantarBelediye | null> {
+    if (AppNetworkStatus.isOffline) return Promise.resolve(this.belediye());
+    if (this.belediyeIstegi) return this.belediyeIstegi;
+    this.belediyeIstegi = (async () => {
+      const r = await this.get<KantarBelediye>('belediye', undefined, true);
+      if (r.success && r.data) {
+        this.onbellekYaz('belediye', r.data);
+        return r.data;
       }
-      return { success: success, data: resp.data };
-    } catch (err) {
-      this.handleErrorResponse(err);
-      return { success: false };
+      return this.belediye();
+    })().finally(() => (this.belediyeIstegi = null));
+    return this.belediyeIstegi;
+  }
+
+  /** Ceza / İ.ATK düğmeleri: belediye yeteneği (bilinmiyorsa gizli; uç yine sunucuda denetlenir). */
+  cezaVeInsaatAtigi(): boolean {
+    return this.belediye()?.kantarCezaVeInsaatAtigi === true;
+  }
+
+  /** Belediye logosu: sunucudaki göreli yol yayın adresiyle ({url}/HYS.WebApi/); tanımsız ya da yüklenemediyse varsayılan. */
+  logoAdresi(): string {
+    const yol = this.belediye()?.logoYolu;
+    if (!yol || !this.kantarConfig.url) return VARSAYILAN_LOGO;
+    const adres = `${String(this.kantarConfig.url).replace(/\/+$/, '')}/HYS.WebApi/${yol.replace(/^\/+/, '')}`;
+    return adres === this.hataliLogo ? VARSAYILAN_LOGO : adres;
+  }
+
+  /** Logo görseli yüklenemedi: bu adres için varsayılan logoya düşülür. */
+  logoYuklenemedi(adres: string) {
+    if (adres && adres !== VARSAYILAN_LOGO) this.hataliLogo = adres;
+  }
+
+  // ---------------------------------------------------------------- kantar ayarları
+
+  /**
+   * Dökümün yapılacağı depolama alanı: ayarlardaki değer Guid ise o (yönetici / çok alanlı kullanıcı), değilse oturumdaki
+   * kullanıcının alanı. Eski sürümün sayısal alan kimliği yeni sözleşmede geçersizdir.
+   */
+  depolamaAlanId(): string | null {
+    const ayar = this.kantarConfig.depolamaAlanId;
+    if (guidMi(ayar)) return kimlik(String(ayar).trim());
+    return kimlik(Oturum.get()?.depolamaAlanId);
+  }
+
+  // ---------------------------------------------------------------- önbellek ve senkron (İG-K7)
+
+  onbellekOku<T = any>(anahtar: string): T | null {
+    try {
+      const s = window.localStorage.getItem(ONBELLEK + anahtar);
+      return s ? JSON.parse(s) : null;
+    } catch {
+      return null;
     }
   }
 
-  async postNoMess(url: string, data: any) {
-
+  onbellekYaz(anahtar: string, deger: any) {
     try {
-      var success = false;
-      const resp = await httpClient.post(url, data);
+      window.localStorage.setItem(ONBELLEK + anahtar, JSON.stringify(deger));
+    } catch (e) {
+      console.warn('Önbellek yazılamadı: ' + anahtar, e);
+    }
+  }
 
-      if (resp.status == 200) {
-        success = true;
-      } else {
+  /** Çevrimiçiyken sunucudan okur ve saklar; çevrimdışıyken ya da sunucuya ulaşılamazsa saklanan değeri döner. */
+  async onbellekliGet<T = any>(yol: string, anahtar: string, params?: any): Promise<T | null> {
+    if (AppNetworkStatus.isOffline) return this.onbellekOku<T>(anahtar);
+    const r = await this.get<T>(yol, params);
+    if (r.success) {
+      this.onbellekYaz(anahtar, r.data);
+      return r.data;
+    }
+    return r.ag ? this.onbellekOku<T>(anahtar) : null;
+  }
+
+  /**
+   * Artımlı liste senkronu (İG-K7): önbellek yoksa ya da tam istenirse "sonrasi" gönderilmez (tam liste); sonra son yanıtın
+   * "zaman" değeriyle değişenler eklenir / güncellenir, silinenler (silinen, pasifleşen, süresi dolan) çıkarılır.
+   * tamYenile = true ise önbellekteki liste tamamen değiştirilir. Zaman yalnız başarılı yanıtta ilerler. Ham sözleşme satırları
+   * saklanır.
+   */
+  async senkron(yol: string, anahtar: string, kimlikAlani: string, tam = false, sessiz = false): Promise<any[]> {
+    const onbellek = this.onbellekOku<{ zaman: string; liste: any[] }>(anahtar);
+    if (AppNetworkStatus.isOffline) return onbellek?.liste ?? [];
+    const sonrasi = !tam && onbellek?.zaman ? onbellek.zaman : undefined;
+    const r = await this.get<any>(yol, sonrasi ? { sonrasi } : undefined, sessiz);
+    if (!r.success || !r.data) return onbellek?.liste ?? [];
+    const m = r.data;
+    let liste: any[];
+    if (m.tamYenile || !onbellek || !sonrasi) {
+      liste = m.degisenler ?? [];
+    } else {
+      const harita = new Map<string, any>();
+      for (const x of onbellek.liste ?? []) harita.set(kimlik(x[kimlikAlani]), x);
+      for (const x of m.degisenler ?? []) harita.set(kimlik(x[kimlikAlani]), x);
+      for (const id of m.silinenler ?? []) harita.delete(kimlik(id));
+      liste = Array.from(harita.values());
+    }
+    this.onbellekYaz(anahtar, { zaman: m.zaman, liste });
+    return liste;
+  }
+
+  // ---------------------------------------------------------------- işlem logu (asıl işlemi engellemez)
+
+  /** İşlem geçmişine yazar; sonucu beklenmez. Yazılamazsa uyarı verilir, asıl işlem etkilenmez. */
+  islemLogu(metin: string, tur: string, referansId: string | null = null) {
+    if (AppNetworkStatus.isOffline) return;
+    this.istek('post', 'islem-logu', { govde: { referansId, metin, tur }, sessiz: true })
+      .then((r) => {
+        if (!r.success) {
+          console.warn(`İşlem logu yazılamadı (${tur}): ${r.mesaj}`);
+          Notiflix.Notify.warning(`İşlem kaydı sunucuya yazılamadı: ${r.mesaj}`);
+        }
+      })
+      .catch((e) => console.warn('İşlem logu yazılamadı', e));
+  }
+
+  // ---------------------------------------------------------------- hız testi (İG-K8)
+
+  /**
+   * 10 MB indirir ve süreyi döner (yan etkisiz: önbelleğe yazmaz, ekran verisine dokunmaz). Hata olursa reddedilir.
+   */
+  async hizTesti(): Promise<number> {
+    const belirtec = Oturum.belirtec();
+    const bas = performance.now();
+    await httpClient.get(`${this.apiKok()}/baglanti/hiz-testi`, {
+      responseType: 'arraybuffer',
+      headers: belirtec ? { Authorization: `Bearer ${belirtec}` } : {},
+    });
+    return (performance.now() - bas) / 1000;
+  }
+
+  // ---------------------------------------------------------------- döküm ve dara (çevrimdışı kuyruk)
+
+  /** Çevrimiçi: POST dokum. Çevrimdışı: kuyruğa alınır, fiş verisi yerel listelerden hazırlanır. */
+  async dokumKaydet(govde: any, kamuFis: boolean, belgeNo: string): Promise<ApiSonuc> {
+    if (AppNetworkStatus.isOffline) return this.cevrimdisiDokum(govde, kamuFis, belgeNo);
+    return this.post('dokum', govde);
+  }
+
+  /** Çevrimiçi: PUT arac/{id}/dara. Çevrimdışı: kuyruğa alınır, önbellekteki aracın darası güncellenir. */
+  async daraKaydet(aracId: string, govde: any): Promise<ApiSonuc> {
+    const yol = `arac/${aracId}/dara`;
+    if (!AppNetworkStatus.isOffline) return this.put(yol, govde);
+    this.kuyrugaEkle({ v: 2, yontem: 'PUT', yol, govde, sonuc: 'Sunucuya Gönderilemedi' });
+    const onbellek = this.onbellekOku<{ zaman: string; liste: any[] }>('arac');
+    const arac = onbellek?.liste?.find((a) => ayniKimlik(a.aracId, aracId));
+    if (arac) {
+      arac.dara = govde.dara;
+      this.onbellekYaz('arac', onbellek);
+    }
+    Notiflix.Notify.success('Başarılı');
+    return { success: true, data: null, cevrimdisi: true };
+  }
+
+  kuyruk(): any[] {
+    try {
+      return JSON.parse(window.localStorage.getItem(KUYRUK)) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  kuyrukYaz(liste: any[]) {
+    window.localStorage.setItem(KUYRUK, JSON.stringify(liste));
+  }
+
+  private kuyrugaEkle(kayit: CevrimdisiIstek) {
+    const liste = this.kuyruk();
+    liste.push(kayit);
+    this.kuyrukYaz(liste);
+  }
+
+  /**
+   * Kuyruktaki bir kaydı gönderir. Döküm yeniden gönderimi gövdesi değişmeden yapılır (cevrimdisi = true); sunucu aynı kaydı
+   * tanırsa önceki fişi "mukerrer" ile döner, bu da başarıdır.
+   */
+  async kuyrukKaydiGonder(kayit: any): Promise<ApiSonuc> {
+    if (!kayit || kayit.v !== 2) {
+      return { success: false, mesaj: 'Önceki sürümde kaydedilmiş istek yeni sunucu sözleşmesiyle gönderilemez.' };
+    }
+    const yontem = kayit.yontem === 'PUT' ? 'put' : 'post';
+    return this.istek(yontem, kayit.yol, { govde: kayit.govde, sessiz: true });
+  }
+
+  /** belgeNo: fiş ve ızgarada gösterilen belge numarası (istek gövdesindeki barkoddan farklı olabilir). */
+  private cevrimdisiDokum(govde: any, kamuFis: boolean, belgeNo: string): ApiSonuc {
+    try {
+      govde = { ...govde, cevrimdisi: true };
+      const arac = (this.onbellekOku<{ liste: any[] }>('arac')?.liste ?? [])
+        .map(aracGorunumu)
+        .find((a) => ayniKimlik(a.AracId, govde.aracId));
+      if (!arac) {
+        Notiflix.Notify.failure('Araç yerel listede bulunamadı.');
+        return { success: false };
       }
-      return { success: success, data: resp.data };
-    } catch (err) {
-      data.sonuc = err.response.data;
-      // this.handleErrorResponse(err);
-      return {
-        success: false
+      const kantarAdi = this.kantarConfig.kantarAdi;
+
+      // Tekrarlayan geçiş: aynı plaka son 10 dakikada dökülmüşse (eski davranış; yerel döküm listesi).
+      const dokumList: any[] = this.onbellekOku<any[]>('dokumRaporu') ?? [];
+      if (dokumList.some((d) => d.PlakaNo == arac.PlakaNo && moment(new Date()).diff(d.IslemTarihi, 'minutes') < 10)) {
+        Notiflix.Notify.failure('Tekrarlayan Geçiş.');
+        return { success: false, data: {} };
+      }
+
+      let atikCinsiAdi = '';
+      if (this.kantarConfig.serbestDokum && govde.atikCinsiId) {
+        const atik = (this.onbellekOku<any[]>('atikCinsleri') ?? []).map(atikCinsiGorunumu)
+          .find((x) => ayniKimlik(x.AtikCinsiId, govde.atikCinsiId));
+        if (atik) atikCinsiAdi = atik.AtikCinsi;
+      }
+
+      const fisData = {
+        KantarAdi: kantarAdi,
+        HafriyatDokumId: null,
+        BelgeNo: belgeNo || govde.barkod,
+        PlakaNo: arac.PlakaNo,
+        IslemTarihi: moment(govde.islemZamani).format('DD.MM.yyyy HH:mm'),
+        FirmaAdi: arac.FirmaAdi,
+        Dara: arac.Dara,
+        Tonaj: govde.tonaj,
+        NetTonaj: govde.tonaj - arac.Dara,
+        Tutar: 0,
+        Bakiye: 0,
+        BelgeMiktari: 0,
+        BelgeTopDok: 0,
+        BelgeKalMik: 0,
+        AtikCinsi: atikCinsiAdi,
+        GeldigiYer: this.kantarConfig.serbestDokum ? govde.geldigiYer || '' : '',
+        GittigiYer: this.kantarConfig.serbestDokum ? govde.gittigiYer || '' : '',
       };
-    }
-  }
-
-  // async put(url: string, data: any) {
-  //   if (AppNetworkStatus.isOffline) return this.offlinePut(url, data);
-  //   try {
-  //     var success = false;
-  //     const resp = await httpClient.put(url, data);
-  //     if (resp.status == 200) {
-  //       success = true;
-  //       Notiflix.Notify.success('Başarılı');
-  //     } else {
-  //       Notiflix.Notify.failure(resp.data.toString());
-  //     }
-  //     return { success: success, data: resp.data };
-  //   } catch (err) {
-  //     this.handleErrorResponse(err);
-  //     return { success: false };
-  //   }
-  // }
-
-  async putNoMess(url: string, data: any) {
-    try {
-      var success = false;
-      const resp = await httpClient.put(url, data);
-      if (resp.status == 200) {
-        success = true;
-      } else {
-      }
-      return { success: success, data: resp.data };
-    } catch (err) {
-      return { success: false };
-    }
-  }
-
-  // async delete(url: string) {
-  //   try {
-  //     const resp = await httpClient.delete(url);
-  //     if (resp.status == 200) {
-  //       Notiflix.Notify.success('Başarılı');
-  //     } else {
-  //       Notiflix.Notify.failure(resp.data.toString());
-  //     }
-
-  //     return resp.data;
-  //   } catch (err) {
-  //     this.handleErrorResponse(err);
-  //     return err;
-  //   }
-  // }
-
-  async offlinePost(url: string, data: any) {
-    try {
-
-      //offline requestlere eklenmesi
-      var requestList = JSON.parse(window.localStorage.getItem("offlineRequests"));
-      if (requestList == null) requestList = [];
-      data.sonuc = "Sunucya Gönderilemedi";
-      requestList.push({ url: url, data: data, type: "POST" });
-      window.localStorage.setItem("offlineRequests", JSON.stringify(requestList));
-
-
-      if (url.includes("/kantar/hafriyatkabul/KabulBelgesi")) {
-        //print işlemi için donulecek data 
-        const arac = JSON.parse(window.localStorage.getItem("araclistesi")).find(a => a.AracId == data.AracId);
-        const kantarConfig = JSON.parse(window.localStorage.getItem("kantarConfig"));
-        const kantarAdi = kantarConfig.kantarAdi;
-
-        let atikCinsiAdi = "";
-        if (kantarConfig.serbestDokum && data.AtikCinsiId) {
-          const atikCinsiList = JSON.parse(window.localStorage.getItem("AtikCinsi"));
-          if (atikCinsiList) {
-            const atikCinsiObj = atikCinsiList.find((x: any) => x.AtikCinsiId == data.AtikCinsiId);
-            if (atikCinsiObj) atikCinsiAdi = atikCinsiObj.AtikCinsi;
-          }
-        }
-
-        const fisData = {
-          KantarAdi: kantarAdi,
-          HafriyatDokumId: null,
-          BelgeNo: data.BelgeNo,
-          PlakaNo: arac.PlakaNo,
-          IslemTarihi: moment(new Date(data.IslemTarihi)).format("DD.MM.yyyy HH:mm"),
-          FirmaAdi: arac.FirmaAdi,
-          Dara: arac.Dara,
-          Tonaj: data.Tonaj,
-          NetTonaj: data.Tonaj - arac.Dara,
-          Tutar: 0,
-          Bakiye: 0,
-          BelgeMiktari: 0,
-          BelgeTopDok: 0,
-          BelgeKalMik: 0,
-          AtikCinsi: atikCinsiAdi,
-          GeldigiYer: kantarConfig.serbestDokum ? (data.VehicleFrom || "") : "",
-          GittigiYer: kantarConfig.serbestDokum ? (data.VehicleTo || "") : ""
-        };
-
-        //localdeki dokum listesini guncelleme
-        var dokumList = JSON.parse(window.localStorage.getItem("GetRaporMulti"));
-
-        if (dokumList.some(dokum => dokum.PlakaNo == arac.PlakaNo && moment(new Date()).diff(dokum.IslemTarihi, 'minutes') < 10)) {
-          requestList.pop();
-          window.localStorage.setItem("offlineRequests", JSON.stringify(requestList));
-          Notiflix.Notify.failure("Tekrarlayan Geçiş.");
-          return { success: false, data: {} };
-        }
-
-        if (dokumList == null) dokumList = [];
-        var fullData = Object.assign(fisData, data);
-
-        requestList[requestList.length - 1].data = fullData;
-        window.localStorage.setItem("offlineRequests", JSON.stringify(requestList));
-
-        // dokumList.push(fullData);  (dashboard da offline kayıtlar eklendiği için kaldırılmıştır)
-        dokumList = dokumList.sort(function (a, b) {
-          return new Date(b.IslemTarihi).getTime() - new Date(a.IslemTarihi).getTime();
-        });
-        window.localStorage.setItem("GetRaporMulti", JSON.stringify(dokumList));
-
-        return { success: true, data: fisData };
-      } else if (url.includes("kantar/DaraDegisimi")) {
-        //localdeki arac listesini guncelleme
-        var aracList = JSON.parse(window.localStorage.getItem("araclistesi"));
-        var index = aracList.findIndex(a => a.AracId == data.AracId);
-        aracList[index].Dara = data.Dara;
-        window.localStorage.setItem("araclistesi", JSON.stringify(aracList));
-      }
-
-      return { success: true, data: data };
+      const sonuc = 'Sunucuya Gönderilemedi';
+      // Izgara satırı: tarih ISO, kayıt kimliği yok (yerel kayıt), çevrimdışı işareti.
+      const gorunum = { ...fisData, IslemTarihi: govde.islemZamani, KamuFis: kamuFis, isOffline: true, sonuc };
+      this.kuyrugaEkle({ v: 2, yontem: 'POST', yol: 'dokum', govde, gorunum, sonuc });
+      Notiflix.Notify.success('Başarılı');
+      return { success: true, data: fisData, cevrimdisi: true };
     } catch (error) {
-      Notiflix.Notify.failure(error);
+      Notiflix.Notify.failure(String(error));
       return { success: false };
-    }
-  }
-
-  // async offlinePut(url: string, data: any) {
-  //   try {
-  //     //offline requestlere eklenmesi
-  //     var requestList = JSON.parse(window.localStorage.getItem("offlineRequests"));
-  //     if (requestList == null) requestList = [];
-  //     requestList.push({ url: url, data: data, type: "PUT" });
-  //     window.localStorage.setItem("offlineRequests", JSON.stringify(requestList));
-
-  //     if (url.includes("api/Kantar")) {
-  //       const malzeme = JSON.parse(window.localStorage.getItem("MalzemeTuruList")).find(a => a.MalzemeTuruId == data.MalzemeTipiId);
-  //       const tasOcagi = JSON.parse(window.localStorage.getItem("TasOcaklariMini")).find(a => a.TasOcagiId == data.TasOcagiId);
-  //       const projeAlani = JSON.parse(window.localStorage.getItem("ProjeAlanlari")).find(a => a.ProjeAlanId == data.ProjeAlaniId);
-
-  //       //localdeki dokum listesini guncelleme
-  //       var dokumList = JSON.parse(window.localStorage.getItem("KantarListV4"));
-  //       var index = dokumList.findIndex(a => a.TartiNo == data.TartiNo)
-  //       dokumList[index].TasOcagiId = data.TasOcagiId;
-  //       dokumList[index].GeldigiYer = tasOcagi.Adi;
-  //       dokumList[index].ProjeAlaniId = data.ProjeAlaniId;
-  //       dokumList[index].GittigiYer = projeAlani.AlanAdi;
-  //       dokumList[index].MalzemeTipiId = data.MalzemeTipiId;
-  //       dokumList[index].MalzemeAdi = malzeme.MalzemeTuru;
-  //       window.localStorage.setItem("KantarListV4", JSON.stringify(dokumList));
-  //     }
-  //     return { success: true, data: data };
-  //   } catch (error) {
-  //     Notiflix.Notify.failure(error);
-  //     return { success: false };
-  //   }
-
-
-  // }
-
-  handleErrorResponse(error: any) {
-    if (error.response && error.response.status) {
-      if (error.response.status == '401') {
-        this.router.navigate(['giris'], {
-          queryParams: { url: window.location.pathname },
-        });
-        Notiflix.Notify.failure('Lütfen Tekrar Giriş Yapınız');
-      } else {
-        Notiflix.Notify.failure(error.response.data);
-
-      }
     }
   }
 }

@@ -3,6 +3,8 @@ import { NgbDropdownConfig } from '@ng-bootstrap/ng-bootstrap';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { GradientConfig } from '../../../../../app-config';
 import { Router } from '@angular/router';
+import { DataSource } from '../../../../../service/datasource';
+import { Oturum } from '../../../../../service/oturum';
 
 @Component({
   selector: 'app-nav-right',
@@ -35,16 +37,18 @@ export class NavRightComponent implements OnInit, DoCheck {
   public nameLastName: string;
   constructor(
     private router: Router,
+    private ds: DataSource,
   ) {
     this.gradientConfig = GradientConfig.config;
   }
 
   ngOnInit() {
-    this.nameLastName = JSON.parse(localStorage.getItem("user")).namelastname;
+    this.nameLastName = Oturum.get()?.adSoyad ?? '';
   }
 
-  cikis() {
-    localStorage.removeItem("user");
+  /** Yalnız bu kantar oturumu kapanır (oturum/cikis); çevrimdışı kuyruk korunur. */
+  async cikis() {
+    await this.ds.cikis();
     this.router.navigate(["/giris"]);
   }
 

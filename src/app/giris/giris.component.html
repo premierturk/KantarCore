@@ -4,31 +4,65 @@
       <div class="row align-items-center text-center">
         <div class="col-md-12">
           <div class="card-body">
-            <img src="{{logoSrc}}" class="w-100 pb-3" alt="Kantar Logo">
-            <div class="input-group mb-3">
-              <div class="input-group-prepend">
-                <span class="input-group-text"><i class="feather icon-user"></i></span>
+            <img [src]="logoSrc" (error)="ds.logoYuklenemedi(logoSrc)" class="w-100 pb-3" alt="Kantar Logo">
+            <ng-container *ngIf="!sms">
+              <div class="input-group mb-3">
+                <div class="input-group-prepend">
+                  <span class="input-group-text"><i class="feather icon-user"></i></span>
+                </div>
+                <input type="text" class="form-control" placeholder="Kullanıcı adı giriniz"
+                  [(ngModel)]="formData.username">
               </div>
-              <input type="text" class="form-control" placeholder="Kullanıcı adı giriniz"
-                [(ngModel)]="formData.username">
-            </div>
-            <div class="input-group mb-4">
-              <div class="input-group-prepend">
-                <span class="input-group-text"><i class="feather icon-lock"></i></span>
+              <div class="input-group mb-4">
+                <div class="input-group-prepend">
+                  <span class="input-group-text"><i class="feather icon-lock"></i></span>
+                </div>
+                <input type="password" class="form-control" placeholder="Şifre giriniz" [(ngModel)]="formData.password"
+                  (keyup.enter)="giris()">
               </div>
-              <input type="password" class="form-control" placeholder="Şifre giriniz" [(ngModel)]="formData.password"
-                (keyup.enter)="giris()">
-            </div>
-            <div class="form-group text-left mt-2">
-              <div class="checkbox checkbox-primary d-inline">
-                <input type="checkbox" name="checkbox-fill-1" id="checkbox-fill-a1" checked="" [(ngModel)]="remember">
-                <label for="checkbox-fill-a1" class="cr"> Giriş bilgilerimi hatırla</label>
+              <div *ngIf="captcha" class="mb-3">
+                <div class="d-flex align-items-center mb-2">
+                  <img [src]="captcha.gorsel" alt="Güvenlik kodu" class="flex-grow-1" style="max-height:60px;object-fit:contain">
+                  <button type="button" class="btn btn-light ml-2" title="Yeni kod" (click)="captchaYenile()"
+                    [disabled]="isLoading">
+                    <i class="feather icon-refresh-cw"></i>
+                  </button>
+                </div>
+                <input type="text" class="form-control" placeholder="Güvenlik kodunu giriniz" autocomplete="off"
+                  [(ngModel)]="captchaMetni" (keyup.enter)="giris()">
               </div>
-            </div>
-            <button class="btn btn-block btn-primary mb-3" style="background-color:#12437a;border-color:white"
-              (click)="giris()">
-              Giriş
-            </button>
+              <div class="form-group text-left mt-2">
+                <div class="checkbox checkbox-primary d-inline">
+                  <input type="checkbox" name="checkbox-fill-1" id="checkbox-fill-a1" checked="" [(ngModel)]="remember">
+                  <label for="checkbox-fill-a1" class="cr"> Giriş bilgilerimi hatırla</label>
+                </div>
+              </div>
+              <button class="btn btn-block btn-primary mb-3" style="background-color:#12437a;border-color:white"
+                (click)="giris()" [disabled]="isLoading">
+                Giriş
+              </button>
+            </ng-container>
+            <ng-container *ngIf="sms">
+              <p class="mb-2">{{ sms.telefonMaske }} numarasına gönderilen doğrulama kodunu giriniz.</p>
+              <div class="input-group mb-3">
+                <div class="input-group-prepend">
+                  <span class="input-group-text"><i class="feather icon-message-square"></i></span>
+                </div>
+                <input type="text" class="form-control" placeholder="SMS doğrulama kodu" autocomplete="one-time-code"
+                  [(ngModel)]="smsKodu" (keyup.enter)="smsDogrula()">
+              </div>
+              <button class="btn btn-block btn-primary mb-2" style="background-color:#12437a;border-color:white"
+                (click)="smsDogrula()" [disabled]="isLoading">
+                Doğrula
+              </button>
+              <button class="btn btn-block btn-light mb-2" (click)="smsYeniden()"
+                [disabled]="isLoading || smsYenidenSaniye > 0">
+                Kodu Tekrar Gönder<span *ngIf="smsYenidenSaniye > 0"> ({{ smsYenidenSaniye }})</span>
+              </button>
+              <button class="btn btn-block btn-link mb-3" (click)="smsVazgec()" [disabled]="isLoading">
+                Vazgeç
+              </button>
+            </ng-container>
             <div [hidden]="!isLoading">
               <div class="d-flex justify-content-center">
                 <div class="spinner-border text-primary" role="status">
