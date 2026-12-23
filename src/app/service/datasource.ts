@@ -9,6 +9,7 @@ import * as moment from 'moment';
 import { KantarConfig, VARSAYILAN_LOGO } from '../helper/kantar-config';
 import { Oturum } from './oturum';
 import { KANTAR_API_YOLU, aracGorunumu, atikCinsiGorunumu, ayniKimlik, guidMi, kimlik } from './kantar-sozlesme';
+import { kuyrukDurumunuBildir } from './kuyruk-durumu';
 
 /** HYBSCORE api/kantar-core/v1 çağrısının sonucu. data: yanıt zarfındaki "model" (204'te null). */
 export interface ApiSonuc<T = any> {
@@ -371,6 +372,7 @@ export class DataSource {
 
   kuyrukYaz(liste: any[]) {
     window.localStorage.setItem(KUYRUK, JSON.stringify(liste));
+    kuyrukDurumunuBildir();
   }
 
   private kuyrugaEkle(kayit: CevrimdisiIstek) {

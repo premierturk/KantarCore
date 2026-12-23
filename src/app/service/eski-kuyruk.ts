@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import axios from 'axios';
 import { KantarConfig } from '../helper/kantar-config';
 import { AppNetworkStatus } from '../network-status';
+import { kuyrukDurumunuBildir } from './kuyruk-durumu';
 
 /**
  * GEÇİCİ GEÇİŞ KODU — sunucudaki eski (Legacy) kantar uçları kaldırılınca bu dosya ve çağrıları silinir.
@@ -137,6 +138,7 @@ export class EskiKuyruk {
       else liste[i].sonuc = mesaj;
     }
     window.localStorage.setItem(KUYRUK, JSON.stringify(liste));
+    kuyrukDurumunuBildir();
   }
 
   /** Saklanan mutlak adresin "/api/" sonrası bugünkü sunucu köküne eklenir (sunucu adresi değişmiş olabilir). */

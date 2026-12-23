@@ -154,8 +154,54 @@ app.on("will-quit", (event) => {
 
 app.on("activate", () => mainWindow ?? onReady());
 
+// Sürüm güncellemesi çevrimdışı kuyruk boşken kurulur (2026-12-23 kullanıcı kararı): kuyruk renderer'ın localStorage'ındadır
+// ("offlineRequests"; yeni ve önceki sürüm kayıtları). Renderer kuyruk her değiştiğinde ve sorulduğunda bekleyen kayıt sayısını
+// "kuyruk-durumu" ile bildirir. Sayı bilinmiyorsa (henüz bildirilmedi / yanıt yok) kuyruk dolu sayılır. İndirme sürer; yalnız
+// kurulum engellenir. Kayıtlar bu akışta silinmez ya da gönderilmez (gönderim renderer'daki mevcut akışlarla yapılır).
+let bekleyenKayitSayisi = null;
+let kuyrukDurumuBekleyenler = [];
+autoUpdater.autoInstallOnAppQuit = false;
+
+function kuyrukDurumunuAyarla(sayi) {
+  bekleyenKayitSayisi = Number.isInteger(sayi) && sayi >= 0 ? sayi : null;
+  // electron-updater kapanışta kurmadan önce bu bayrağı yeniden okur.
+  autoUpdater.autoInstallOnAppQuit = bekleyenKayitSayisi === 0;
+}
+
+ipcMain.on("kuyruk-durumu", (event, sayi) => {
+  kuyrukDurumunuAyarla(sayi);
+  const bekleyenler = kuyrukDurumuBekleyenler;
+  kuyrukDurumuBekleyenler = [];
+  bekleyenler.forEach((f) => f(bekleyenKayitSayisi));
+});
+
+/** Renderer'dan güncel bekleyen kayıt sayısını ister; 5 sn içinde yanıt yoksa null (dolu sayılır). */
+function guncelKuyrukSayisi() {
+  return new Promise((tamam) => {
+    const zaman = setTimeout(() => {
+      kuyrukDurumuBekleyenler = kuyrukDurumuBekleyenler.filter((f) => f !== yanit);
+      kuyrukDurumunuAyarla(null); // son bilinen sayı eskimiş olabilir: kapanışta da kurulmaz
+      tamam(null);
+    }, 5000);
+    const yanit = (sayi) => {
+      clearTimeout(zaman);
+      tamam(sayi);
+    };
+    kuyrukDurumuBekleyenler.push(yanit);
+    safeMainWindow.webContents.send("kuyruk-durumu-sor");
+  });
+}
+
 //ipcMain
-ipcMain.on("restart_update", () => autoUpdater.quitAndInstall());
+ipcMain.on("restart_update", async () => {
+  const sayi = await guncelKuyrukSayisi();
+  if (sayi === 0) {
+    autoUpdater.quitAndInstall();
+    return;
+  }
+  printToAngular(`Guncelleme kurulumu engellendi: bekleyen kayit ${sayi === null ? "bilinmiyor" : sayi}`);
+  safeMainWindow.webContents.send("guncelleme_engellendi", sayi);
+});
 
 ipcMain.on("onprint", FisPrinter.printFis);
 
