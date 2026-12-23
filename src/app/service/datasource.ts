@@ -245,6 +245,9 @@ export class DataSource {
   private belediyeIstegi: Promise<KantarBelediye | null> | null = null;
   /** Yüklenemeyen logo adresi (bir kez varsayılana düşülür). */
   private hataliLogo: string | null = null;
+  /** Ön yüklemesi süren ve yüklendiği doğrulanan belediye logosu adresleri (yüklenene kadar varsayılan logo gösterilir). */
+  private denenenLogo: string | null = null;
+  private yuklenenLogo: string | null = null;
 
   /** Son bilinen belediye görünümü (önbellekte; çevrimdışı açılışta da kullanılır). */
   belediye(): KantarBelediye | null {
@@ -282,12 +285,28 @@ export class DataSource {
     return this.belediye()?.daraGuncellemeAcik !== false;
   }
 
-  /** Belediye logosu: sunucudaki göreli yol yayın adresiyle ({url}/HYS.WebApi/); tanımsız ya da yüklenemediyse varsayılan. */
+  /**
+   * Belediye logosu: sunucudaki göreli yol yayın adresiyle ({url}/HYS.WebApi/). Ekran hiç boş kalmaz: görsel arka planda ön
+   * yüklenir, yüklenene kadar paketteki varsayılan logo döner; yüklenince belediye logosuna geçilir. Yol tanımsız, sunucu
+   * adresi yok ya da görsel yüklenemediyse varsayılan.
+   */
   logoAdresi(): string {
     const yol = this.belediye()?.logoYolu;
     if (!yol || !this.kantarConfig.url) return VARSAYILAN_LOGO;
     const adres = `${String(this.kantarConfig.url).replace(/\/+$/, '')}/HYS.WebApi/${yol.replace(/^\/+/, '')}`;
-    return adres === this.hataliLogo ? VARSAYILAN_LOGO : adres;
+    if (adres === this.hataliLogo) return VARSAYILAN_LOGO;
+    if (adres === this.yuklenenLogo) return adres;
+    if (adres !== this.denenenLogo) {
+      this.denenenLogo = adres;
+      const gorsel = new Image();
+      gorsel.addEventListener('load', () => {
+        if (this.denenenLogo === adres && gorsel.naturalWidth > 0) this.yuklenenLogo = adres;
+        else this.logoYuklenemedi(adres);
+      });
+      gorsel.addEventListener('error', () => this.logoYuklenemedi(adres));
+      gorsel.src = adres;
+    }
+    return VARSAYILAN_LOGO;
   }
 
   /** Logo görseli yüklenemedi: bu adres için varsayılan logoya düşülür. */

@@ -1,7 +1,10 @@
 import { Injectable, isDevMode } from '@angular/core';
 
-/** Paketteki varsayılan logo (belediye logosu tanımsız ya da yüklenemediğinde). */
-export const VARSAYILAN_LOGO = 'assets/images/logo.png';
+/**
+ * Paketteki varsayılan HYBS logosu (belediye logosu tanımsız, sunucuya ulaşılamıyor ya da görsel yüklenemediğinde; belediye
+ * logosu yüklenene kadar da bu gösterilir). Görsel HYBS Mobil istemcisinin HYBS uygulama simgesidir.
+ */
+export const VARSAYILAN_LOGO = 'assets/images/hybs-logo.png';
 
 export interface CameraConfig {
     name: string;
