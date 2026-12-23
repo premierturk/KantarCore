@@ -177,6 +177,7 @@
           <span kendoTooltip title="{{ dataItem?.sonuc }}">
             {{ dataItem?.PlakaNo }}
             <span *ngIf="dataItem?.belirsiz" class="badge badge-warning ml-1">Belirsiz</span>
+            <span *ngIf="dataItem?.yetkiDogrulanamadi" class="badge badge-danger ml-1" data-testid="kuyruk-yetki-dogrulanamadi">Yetki doğrulanamadı</span>
           </span>
         </ng-template>
       </kendo-grid-column>

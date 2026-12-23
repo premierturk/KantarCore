@@ -14,7 +14,7 @@ import { AppNetworkStatus } from './network-status';
 import { enableProdMode, isDevMode } from '@angular/core';
 import { environment } from 'src/environments/environment';
 import { Oturum } from './service/oturum';
-import { kuyrukDurumunuBildir, kuyrukSayilari } from './service/kuyruk-durumu';
+import { kuyrukDurumunuBildir, kuyrukSayilari, otomatikGonderilebilir, yetkiDurumlariniIsle } from './service/kuyruk-durumu';
 import { DataSource } from './service/datasource';
 
 /** Önceki sürümün (eski kantar API) önbellek anahtarları: yeni sözleşmeyle uyumsuz, yalnız önbellek; silinir. */
@@ -103,8 +103,11 @@ export class AppComponent implements OnInit {
       if (s == null) return this.guncellemeyiYenidenSun();
 
       var list = JSON.parse(s);
-      // Sonucu belirsiz kayıtlar (5b) otomatik gönderilmez: yalnız onlar kaldıysa pencere açılmaz.
-      if (!Array.isArray(list) || !list.some((x) => x && x.v === 2 && !x.belirsiz)) return this.guncellemeyiYenidenSun();
+      // Sonucu belirsiz kayıtlar (5b), gönderim yetkisi bu oturumda doğrulanamayan ve hız sınırı beklemesindeki kayıtlar (İG-K23)
+      // otomatik gönderilmez: yalnız onlar kaldıysa pencere açılmaz (kayıtlar kuyrukta ve ızgarada kalır).
+      const oturum = Oturum.get();
+      this.yetkiBekleyenleriBildir(oturum);
+      if (!Array.isArray(list) || !list.some((x) => otomatikGonderilebilir(x, oturum))) return this.guncellemeyiYenidenSun();
 
       this.kuyrukGonderiliyor = true;
       const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent);
@@ -116,6 +119,20 @@ export class AppComponent implements OnInit {
 
       }, () => (this.kuyrukGonderiliyor = false));
     }
+  }
+
+  /**
+   * İG-K23: gönderim yetkisi bu oturumda doğrulanamayan kayıtlar operatöre bildirilir (oturum başına bir kez); kayıtlar ızgarada ve
+   * Bekleyen Kayıtlar penceresinde "Yetki doğrulanamadı" olarak görünür, otomatik gönderilmez.
+   */
+  private yetkiBildirilenOturum: string | null = null;
+  private yetkiBekleyenleriBildir(oturum: any) {
+    const sayi = yetkiDurumlariniIsle(oturum);
+    if (!sayi || !oturum?.oturumNo || this.yetkiBildirilenOturum === oturum.oturumNo) return;
+    this.yetkiBildirilenOturum = oturum.oturumNo;
+    Notiflix.Notify.warning(`${sayi} bekleyen kaydın gönderim yetkisi bu oturumda doğrulanamadı; kayıtlar gönderilmedi ve korunuyor. `
+      + 'Kaydı oluşturan kullanıcı yetkili alanla giriş yapınca gönderilir. Ayrıntı: Bekleyen Kayıtlar.',
+      { timeout: 15000, clickToClose: true, messageMaxLength: 500, width: '440px' });
   }
 
   /**

@@ -30,6 +30,11 @@
       <label class="col-xs-3 form-label">Service Url:</label>
       <input type="text" class="form-control input-sm col-xs-9" ng-model="kantarConfig.url" />
     </div>
+    <div class="row input-row">
+      <label class="col-xs-3 form-label">Döküm Zaman Aşımı (sn):</label>
+      <input type="number" step="1" class="form-control input-sm col-xs-9" ng-model="kantarConfig.dokumZamanAsimiSn"
+        placeholder="Boş: 45 sn (15–180)" />
+    </div>
 
     <hr />
     <h4><i class="glyphicon glyphicon-asterisk"></i> Barkod Okuyucu</h4>

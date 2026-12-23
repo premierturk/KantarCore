@@ -14,6 +14,11 @@ export interface KantarOturum {
   ilceBelediyeId?: string;
   /** İstemcinin oturumu aldığı an (yenileme zamanını hesaplamak için). */
   alindi?: string;
+  /**
+   * İG-K23: istemcinin bu girişe verdiği yerel kimlik (her yeni girişte yenilenir, belirteç yenilemesinde korunur). Kuyruk kaydı
+   * aynı girişte oluşturulduysa yeniden doğrulama gerekmez; yeniden girişten sonra kullanıcı ve saha yetkisi doğrulanır.
+   */
+  oturumNo?: string;
 }
 
 const ANAHTAR = 'kantarOturum';
@@ -30,7 +35,12 @@ export class Oturum {
     }
   }
 
-  static kaydet(oturum: KantarOturum) {
+  /** yenileme: oturum/yenile yanıtı (aynı giriş; aynı kullanıcıysa yerel giriş kimliği korunur). */
+  static kaydet(oturum: KantarOturum, yenileme = false) {
+    const onceki = yenileme ? Oturum.get() : null;
+    oturum.oturumNo = onceki?.oturumNo && onceki.kullaniciId === oturum.kullaniciId
+      ? onceki.oturumNo
+      : `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 10)}`;
     oturum.alindi = new Date().toISOString();
     window.localStorage.setItem(ANAHTAR, JSON.stringify(oturum));
   }

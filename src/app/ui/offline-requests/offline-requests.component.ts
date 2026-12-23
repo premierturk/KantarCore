@@ -75,18 +75,23 @@ export class OfflineRequestsComponent implements OnInit {
    * gönderim durur, kalan kayıtlar korunur. Önceki sürümün kayıtlarına dokunulmaz (girişte eski uçlara gönderilir: EskiKuyruk).
    * Sonucu belirsiz kayıtlar (5b) otomatik gönderilmez; operatör ana ekrandan kontrol eder. Sonuç güncel kuyruğa kayıt kimliğiyle
    * yazılır (gönderim sırasında eklenen ya da değişen kayıtlar korunur).
+   * İG-K23: gönderim yetkisi (kullanıcı / saha) bu oturumda doğrulanamayan kayıt gönderilmez, "yetki doğrulanamadı" olarak bekler;
+   * hız sınırı (429) beklemesindeki kayıt atlanır; 429 alınınca gönderim durur (kalanlar bekleme sonrası denenir).
    */
   public async main() {
     this.list = this.ds.kuyruk().filter((x) => x && x.v === 2 && !x.belirsiz);
     for (let i = 0; i < this.list.length; i++) {
       const request = this.list[i];
       const res = await this.ds.kuyrukKaydiGonder(request);
+      this.percent = ((i + 1) / this.list.length) * 100;
+      // Gönderilmeyen kayıt (hız sınırı beklemesi, yetki doğrulanamadı) değişmez: kalıcı ret işareti (İG-K18) korunur; yetki
+      // işareti girişte AppComponent tarafından yazılır.
+      if (res.ertelendi || res.yetkiDogrulanamadi) continue;
       // HTTP yanıtı alındıysa (ret, 5xx) sunucu dönüş yoklaması kaydı yeniden denemez (pencere döngüsü olmasın); yalnız bağlantı
       // hatasında yoklama sunucu dönünce yeniden dener. Mevcut tetikler (çevrimiçi olayı, giriş, açılış) her durumda dener.
       // Kalıcı iş kuralı reddi kayda arşivlenebilir olarak işaretlenir (İG-K18).
       this.ds.kuyrukSonucuYaz(request, res.success, res.mesaj, !!res.status, res);
-      this.percent = ((i + 1) / this.list.length) * 100;
-      if (!res.success && res.status === 401) break;
+      if (!res.success && (res.status === 401 || res.status === 429)) break;
     }
     this.percent = 100;
     this.finished = true;

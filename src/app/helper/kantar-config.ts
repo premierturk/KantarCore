@@ -26,6 +26,8 @@ export class KantarConfig {
     kantarMarka: string;
     serialPort: SerialPort;
     cameras?: CameraConfig[];
+    /** İG-K23: döküm isteği zaman aşımı (sn; Ayarlar > Genel). Boşsa 45; DataSource.dokumZamanAsimi 15–180 aralığına sıkıştırır. */
+    dokumZamanAsimiSn?: number;
 
 
     constructor() {

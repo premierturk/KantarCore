@@ -39,7 +39,8 @@
                                     [disabled]="islemde || onaySatiri" (click)="arsivleBaslat(s)" data-testid="kuyruk-arsivle">Arşivle</button>
                             </td>
                             <td>{{ s.tur }}</td>
-                            <td>{{ s.plaka }} <span *ngIf="s.belirsiz" class="badge badge-warning">Belirsiz</span></td>
+                            <td>{{ s.plaka }} <span *ngIf="s.belirsiz" class="badge badge-warning">Belirsiz</span>
+                                <span *ngIf="s.kayit?.yetkiDogrulanamadi" class="badge badge-danger" data-testid="kuyruk-satir-yetki">Yetki doğrulanamadı</span></td>
                             <td>{{ s.belgeNo }}</td>
                             <td class="text-nowrap">{{ tarih(s.tarih) }}</td>
                             <td style="white-space: normal; min-width: 200px">{{ s.sonuc }}</td>

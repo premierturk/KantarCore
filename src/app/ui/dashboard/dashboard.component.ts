@@ -1520,7 +1520,9 @@ export class DashboardComponent implements OnInit {
           );
         }
 
-        if (this._electronService.ipcRenderer) {
+        // İG-K23 (2): sonucu belirsiz dökümde bariyer otomatik açılmaz (kayıt sunucuda oluşmamış olabilir; CG-IST-1 kesin mükerrerlik
+        // koruması canlı geçiş engelidir). Normal çevrimdışı (gönderilmediği kesin) kayıtta mevcut davranış sürer.
+        if (this._electronService.ipcRenderer && !result.belirsiz) {
           this._electronService.ipcRenderer.send('bariyer');
         }
         console.log(`Kamera length : ${this.kantarConfig.cameras.length}`);
@@ -1599,7 +1601,7 @@ export class DashboardComponent implements OnInit {
   async belirsizKontrol(item) {
     if (!item?.belirsiz || this.isLoading) return;
     this.isLoading = true;
-    let k: { durum: string; satir?: any; mesaj?: string };
+    let k: { durum: string; satir?: any; adaylar?: any[]; mesaj?: string };
     try {
       k = await this.ds.belirsizKontrol(item.kid);
     } finally {
@@ -1625,15 +1627,24 @@ export class DashboardComponent implements OnInit {
       if (yazdir.value == true) this.gridToPrint(s);
       return;
     }
+    // İG-K23 (4): kesin eşleşme yoksa kayıt belirsiz kalır; "bulunamadı" işlemin yapılmadığını kanıtlamaz. Yeniden gönderim yalnız
+    // operatörün mükerrer uyarısını açıkça onaylamasıyla yapılır ve kesin yanıt alana kadar kayıt belirsiz kalır.
+    const adayHtml = (k.adaylar ?? []).slice(0, 5).map((s: any) =>
+      `Fiş ${s.FisNo ?? '-'} · ${moment(s.IslemTarihi).format('DD.MM.yyyy HH:mm')} · net ${s.Tonaj ?? '-'} kg · dara ${s.Dara ?? '-'}`
+      + `${s.SahaAdi ? ' · ' + s.SahaAdi : ''}${s.BarkodNo ? ' · ' + s.BarkodNo : ''}`).join('<br>');
     const gonder = await Swal.fire({
-      title: 'Sunucuda eşleşen döküm bulunamadı',
-      html: 'Bu araç için işlem zamanına yakın bir döküm sunucuda bulunamadı. Kaydı şimdi yeniden göndermek istiyor musunuz?'
-        + '<br><b>Uyarı:</b> kayıt sunucuda oluşmuş ancak listede görünmüyorsa yeniden gönderim mükerrer döküme yol açabilir.',
+      title: k.durum === 'belirsiz' ? 'Kesin eşleşme sağlanamadı' : 'Kesin eşleşen döküm bulunamadı',
+      html: (k.durum === 'belirsiz'
+        ? `${k.mesaj}<br><small>${adayHtml}</small><br><br>`
+        : 'Sunucu raporunda bu kayıtla kesin eşleşen (plaka, alan, saha, barkod / fiş, ağırlık ve zaman) döküm bulunamadı. '
+        + '<b>Bu sonuç dökümün yapılmadığını kanıtlamaz.</b><br><br>')
+        + 'Kayıt "sonucu belirsiz" olarak saklanmaya devam eder. Yeniden gönderim <b>mükerrer döküme</b> yol açabilir; yalnız dökümün '
+        + 'sunucuda olmadığından eminseniz gönderiniz.',
       type: 'warning',
       showCancelButton: true,
       allowOutsideClick: false,
-      cancelButtonText: 'Vazgeç',
-      confirmButtonText: 'Yeniden Gönder',
+      cancelButtonText: 'Vazgeç (belirsiz kalsın)',
+      confirmButtonText: 'Mükerrer riskini kabul ediyorum, yeniden gönder',
     });
     if (gonder.value != true) return;
     this.isLoading = true;
