@@ -19,6 +19,8 @@ export interface KantarOturum {
    * aynı girişte oluşturulduysa yeniden doğrulama gerekmez; yeniden girişten sonra kullanıcı ve saha yetkisi doğrulanır.
    */
   oturumNo?: string;
+  /** İG-K27: sunucunun bu girişte bildirdiği yetkili depolama alanları (GET oturum/yetkili-alanlar); alınamadıysa yok. */
+  yetkiliAlanlar?: string[];
 }
 
 const ANAHTAR = 'kantarOturum';
@@ -38,11 +40,23 @@ export class Oturum {
   /** yenileme: oturum/yenile yanıtı (aynı giriş; aynı kullanıcıysa yerel giriş kimliği korunur). */
   static kaydet(oturum: KantarOturum, yenileme = false) {
     const onceki = yenileme ? Oturum.get() : null;
-    oturum.oturumNo = onceki?.oturumNo && onceki.kullaniciId === oturum.kullaniciId
+    const ayniGiris = !!onceki?.oturumNo && onceki.kullaniciId === oturum.kullaniciId;
+    oturum.oturumNo = ayniGiris
       ? onceki.oturumNo
       : `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 10)}`;
+    // Yetkili alanlar girişe bağlıdır: belirteç yenilemesinde korunur, yeni girişte yeniden alınır.
+    if (ayniGiris && Array.isArray(onceki.yetkiliAlanlar)) oturum.yetkiliAlanlar = onceki.yetkiliAlanlar;
+    else delete oturum.yetkiliAlanlar;
     oturum.alindi = new Date().toISOString();
     window.localStorage.setItem(ANAHTAR, JSON.stringify(oturum));
+  }
+
+  /** İG-K27: yetkili alanları yalnız aynı girişin oturumuna yazar (bu arada başka giriş yapılmışsa yazılmaz). */
+  static yetkiliAlanlariYaz(oturumNo: string | undefined, alanlar: string[]) {
+    const o = Oturum.get();
+    if (!o || !oturumNo || o.oturumNo !== oturumNo) return;
+    o.yetkiliAlanlar = alanlar;
+    window.localStorage.setItem(ANAHTAR, JSON.stringify(o));
   }
 
   static temizle() {

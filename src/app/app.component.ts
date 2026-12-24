@@ -62,6 +62,8 @@ export class AppComponent implements OnInit {
     window.addEventListener("offline", () => {
       AppNetworkStatus.isOffline = true
     });
+    // İG-K35: açılışta API erişilebilirliği hemen yoklanır (gösterge "bilinmiyor"da kalmasın).
+    setTimeout(() => this.zone.run(() => this.sunucuDonusKontrol()), 3000);
     this.checkOfflineRequests();
     // 5b: işletim sistemi çevrimiçiyken sunucu yeniden erişilebilir olunca ("online" olayı gelmez) bekleyen kayıtlar gönderilir.
     setInterval(() => this.zone.run(() => this.sunucuDonusKontrol()), 30000);
@@ -76,14 +78,17 @@ export class AppComponent implements OnInit {
    * sunucuca reddedildiyse pencere tekrar tekrar açılmaz.
    */
   private async sunucuDonusKontrol() {
-    if (AppNetworkStatus.isOffline || this.kuyrukGonderiliyor || this.sunucuKontrolEdiliyor || !Oturum.belirtec()) return;
-    // DataSource burada çözülür: kurucuda enjekte edilirse KantarConfig, enableProdMode'dan (ngOnInit) önce oluşur.
+    if (AppNetworkStatus.isOffline || this.sunucuKontrolEdiliyor) return;
+    // DataSource tembel çözülür (Injector); üretim kipi main.ts'te önyüklemeden önce açıldığı için sıra artık sorun değildir.
     const ds = this.injector.get(DataSource);
-    if (!ds.yoklamaylaGonderilecekVar()) return;
+    const gonderilecek = !this.kuyrukGonderiliyor && !!Oturum.belirtec() && ds.yoklamaylaGonderilecekVar();
+    // İG-K35: son 25 sn içinde başka bir istek API durumunu güncellediyse ve gönderilecek kayıt yoksa yoklama yapılmaz.
+    const son = AppNetworkStatus.apiKontrolZamani;
+    if (!gonderilecek && son != null && Date.now() - son < 25000) return;
     this.sunucuKontrolEdiliyor = true;
     try {
       const r = await ds.get('saglik', undefined, true);
-      if (r.success) this.checkOfflineRequests();
+      if (r.success && gonderilecek) this.checkOfflineRequests();
     } finally {
       this.sunucuKontrolEdiliyor = false;
     }
@@ -113,6 +118,8 @@ export class AppComponent implements OnInit {
       const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent, "xl");
       modalRef.result.then(() => {
         this.kuyrukGonderiliyor = false;
+        // Gönderilen kayıtların sunucu satırları ızgarada görünsün (çevrimdışı satırların yerine).
+        DashboardComponent.componentInstance?.BindGrid?.();
         this.ngOnInit();
         // Kapanan pencere modal yığınından animasyon bitince çıkar; yeniden sunum ondan sonra denenir.
         setTimeout(() => this.guncellemeyiYenidenSun(), 1000);
@@ -147,6 +154,7 @@ export class AppComponent implements OnInit {
     this.kuyrukGonderiliyor = true;
     OfflineRequestsComponent.sonrakiKip = 'liste';
     const modalRef = this.help.openModal(this.modalService, OfflineRequestsComponent, "xl");
+    // Elle açılan pencerede ızgarayı ana ekran kendisi yeniler (dashboard: pencere kapanınca BindGrid); burada ikinci yükleme yapılmaz.
     const bitti = () => {
       this.kuyrukGonderiliyor = false;
       setTimeout(() => this.guncellemeyiYenidenSun(), 1000);
@@ -191,8 +199,16 @@ export class AppComponent implements OnInit {
     else {
       if (this.rout.url == undefined || this.rout.url == "/")
         this.rout.config[0].children[0].redirectTo = "/dashboard";
+      // İG-K27: uygulama açıkken kalan oturumda yetkili alanlar henüz alınmadıysa alınır.
+      if (!Array.isArray(Oturum.get()?.yetkiliAlanlar) && !this.yetkiliAlanIstendi) {
+        this.yetkiliAlanIstendi = true;
+        this.injector.get(DataSource).yetkiliAlanlariYukle().catch(() => null)
+          .finally(() => this.zone.run(() => this.checkOfflineRequests()));
+      }
     }
   }
+
+  private yetkiliAlanIstendi = false;
   update(event, data) {
     const modalRef = AppComponent.componentInstance.help.openModal(AppComponent.componentInstance.modalService, UpdateModalComponent);
     setTimeout(() => {

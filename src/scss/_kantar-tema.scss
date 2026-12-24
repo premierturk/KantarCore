@@ -144,6 +144,18 @@ body {
   }
 }
 
+/* İG-K35: API durumu henüz denetlenmedi. */
+.kc-durum--bilinmiyor {
+  background: var(--kc-uyari-zemin);
+  color: var(--kc-uyari);
+  border-color: var(--kc-uyari-dolgu);
+
+  .kc-durum-nokta {
+    background: var(--kc-uyari-dolgu);
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+  }
+}
+
 .kc-sayac--var {
   background: #fff;
   color: var(--kc-lacivert);

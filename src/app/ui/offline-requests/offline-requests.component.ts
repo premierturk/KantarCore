@@ -6,6 +6,7 @@ import * as moment from 'moment';
 import * as Notiflix from 'node_modules/notiflix/dist/notiflix-3.2.6.min.js';
 import { ButtonType, DataSource } from 'src/app/service/datasource';
 import { GEREKCE_EN_AZ, KuyrukArsivi } from 'src/app/service/kuyruk-arsivi';
+import { ARSIV_NEDENI_METNI } from 'src/app/service/kuyruk-durumu';
 
 @Component({
   selector: 'app-offline-requests',
@@ -79,6 +80,7 @@ export class OfflineRequestsComponent implements OnInit {
    * hız sınırı (429) beklemesindeki kayıt atlanır; 429 alınınca gönderim durur (kalanlar bekleme sonrası denenir).
    */
   public async main() {
+    let hizSiniri = false;
     this.list = this.ds.kuyruk().filter((x) => x && x.v === 2 && !x.belirsiz);
     for (let i = 0; i < this.list.length; i++) {
       const request = this.list[i];
@@ -91,11 +93,18 @@ export class OfflineRequestsComponent implements OnInit {
       // hatasında yoklama sunucu dönünce yeniden dener. Mevcut tetikler (çevrimiçi olayı, giriş, açılış) her durumda dener.
       // Kalıcı iş kuralı reddi kayda arşivlenebilir olarak işaretlenir (İG-K18).
       this.ds.kuyrukSonucuYaz(request, res.success, res.mesaj, !!res.status, res);
+      if (!res.success && res.status === 429) hizSiniri = true;
       if (!res.success && (res.status === 401 || res.status === 429)) break;
     }
     this.percent = 100;
     this.finished = true;
     this.yenile();
+    // İG-K24: hız sınırında gönderim durduysa pencere kendiliğinden kapanır (açık pencere yoklamayı bekletmesin; kayıtlar bekleme
+    // sonrası otomatik gönderilir).
+    if (hizSiniri && this.kip === 'gonder') {
+      Notiflix.Notify.info('Sunucu yoğun (hız sınırı); kalan kayıtlar bekleme süresinden sonra otomatik gönderilecek.', { timeout: 8000 });
+      setTimeout(() => this.close(), 2500);
+    }
   }
 
   /** Kuyruk sayıları ve satırları güncel kuyruktan yeniden okunur. */
@@ -131,7 +140,7 @@ export class OfflineRequestsComponent implements OnInit {
   public arsivleBaslat(satir: any) {
     const { oturum, neden } = this.arsiv.onaylayan();
     if (!oturum) {
-      Notiflix.Notify.failure(neden);
+      Notiflix.Notify.failure(neden, { messageMaxLength: 400, width: '420px' });
       return;
     }
     this.onaylayanAdi = oturum.adSoyad ? `${oturum.kullaniciAdi} (${oturum.adSoyad})` : oturum.kullaniciAdi;
@@ -139,6 +148,10 @@ export class OfflineRequestsComponent implements OnInit {
     this.gerekce = '';
     this.onayHatasi = null;
     setTimeout(() => (document.querySelector('[data-testid="kuyruk-arsiv-gerekce"]') as HTMLElement)?.focus(), 0);
+  }
+
+  public nedenMetni(neden: string): string {
+    return (ARSIV_NEDENI_METNI as any)[neden] ?? '';
   }
 
   public arsivleVazgec() {

@@ -7,8 +7,13 @@
 </div>
 <!-- Bağlantı ve bekleyen kayıt göstergeleri: yalnız bilgi (odaklanmaz; klavye sırası değişmez). Ayrıntı: Bekleyen Kayıtlar penceresi. -->
 <div class="kc-ust-durum" data-testid="ust-durum">
-  <span class="kc-durum" [class.kc-durum--cevrimdisi]="cevrimdisi" data-testid="ust-baglanti">
-    <i class="kc-durum-nokta"></i>{{ cevrimdisi ? 'Çevrimdışı' : 'Çevrimiçi' }}
+  <span class="kc-durum" [class.kc-durum--cevrimdisi]="cevrimdisi" data-testid="ust-baglanti"
+    title="İşletim sisteminin internet bağlantısı">
+    <i class="kc-durum-nokta"></i>İnternet: {{ cevrimdisi ? 'Yok' : 'Var' }}
+  </span>
+  <span class="kc-durum" [class.kc-durum--cevrimdisi]="cevrimdisi || api === false" [class.kc-durum--bilinmiyor]="!cevrimdisi && api === null"
+    data-testid="ust-api" title="HYBSCORE sunucusuna (API) erişim: son istek ya da arka plandaki sağlık yoklaması">
+    <i class="kc-durum-nokta"></i>Sunucu: {{ cevrimdisi ? 'Erişilemiyor' : api === true ? 'Erişilebilir' : api === false ? 'Erişilemiyor' : 'Denetleniyor' }}
   </span>
   <span class="kc-sayac" [class.kc-sayac--var]="kuyruk.toplam > 0" title="Sunucuya gönderilmeyi bekleyen kayıtlar"
     data-testid="ust-bekleyen">Bekleyen <b>{{ kuyruk.toplam }}</b></span>

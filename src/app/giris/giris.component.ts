@@ -203,7 +203,9 @@ export class GirisComponent implements OnDestroy {
     else window.localStorage.removeItem("login");
     Notiflix.Notify.success('Hoşgeldiniz');
     this.router.navigate(["/dashboard"]);
-    // Oturum yokken bekleyen çevrimdışı kayıtlar girişten sonra gönderilir.
-    AppComponent.componentInstance?.checkOfflineRequests();
+    // İG-K27: yetkili alanlar alınır (girişi bekletmez); bekleyen çevrimdışı kayıtlar ondan sonra gönderilir (yetki doğrulaması
+    // alan listesini kullanır; alınamazsa oturumdaki alanla doğrulanır).
+    this.ds.yetkiliAlanlariYukle().catch(() => null)
+      .finally(() => AppComponent.componentInstance?.checkOfflineRequests());
   }
 }

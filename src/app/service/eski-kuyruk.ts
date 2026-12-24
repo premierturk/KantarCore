@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import axios from 'axios';
 import { KantarConfig } from '../helper/kantar-config';
 import { AppNetworkStatus } from '../network-status';
-import { KaliciRet, kaliciRetBilgisi, kuyrukDurumunuBildir } from './kuyruk-durumu';
+import { gecmisEkle, KaliciRet, kaliciRetBilgisi, kuyrukDurumunuBildir } from './kuyruk-durumu';
 
 /**
  * GEÇİCİ GEÇİŞ KODU — sunucudaki eski (Legacy) kantar uçları kaldırılınca bu dosya ve çağrıları silinir.
@@ -158,12 +158,12 @@ export class EskiKuyruk {
           this.guncelle(anahtar, 'sil');
           gonderilen++;
         } else {
-          this.guncelle(anahtar, null, `Sunucu yanıtı: ${resp.status}`);
+          this.guncelle(anahtar, null, `Sunucu yanıtı: ${resp.status}`, null, resp.status);
         }
       } catch (err) {
         const status = err?.response?.status;
         // İG-K18: sunucunun kendi mesajıyla verdiği kalıcı iş kuralı reddi (eski uçlar: 400 + metin gövde) kayda işaretlenir.
-        this.guncelle(anahtar, null, EskiKuyruk.mesaj(err), kaliciRetBilgisi(status, EskiKuyruk.sunucuMesaji(err)));
+        this.guncelle(anahtar, null, EskiKuyruk.mesaj(err), kaliciRetBilgisi(status, EskiKuyruk.sunucuMesaji(err)), status ?? null);
         if (!err?.response || status === 401 || status === 429) {
           hata = !err?.response
             ? 'Sunucuya ulaşılamadı; önceki sürüm kayıtlarının gönderimi durdu.'
@@ -179,7 +179,7 @@ export class EskiKuyruk {
    * Kaydı kuyrukta bulur (içerikle; yeni kayıtların sırası korunur) ve siler ya da sonuç mesajını yazar. Kalıcı ret işareti
    * (kaliciRet, İG-K18) kaydın üst düzeyindedir (gönderilen "data" gövdesine girmez); başka her sonuçta kaldırılır.
    */
-  private guncelle(anahtar: string, islem: 'sil' | null, mesaj?: string, kaliciRet: KaliciRet | null = null) {
+  private guncelle(anahtar: string, islem: 'sil' | null, mesaj?: string, kaliciRet: KaliciRet | null = null, durum: number | null = null) {
     const liste = this.kuyruk();
     const i = liste.findIndex((x) => EskiKuyruk.eskiMi(x) && JSON.stringify(x) === anahtar);
     if (i < 0) return;
@@ -191,6 +191,8 @@ export class EskiKuyruk {
       }
       if (kaliciRet) liste[i].kaliciRet = kaliciRet;
       else delete liste[i].kaliciRet;
+      // İG-K26: deneme geçmişi (kaydın üst düzeyinde; gönderilen "data" gövdesine girmez).
+      gecmisEkle(liste[i], durum, mesaj);
     }
     window.localStorage.setItem(KUYRUK, JSON.stringify(liste));
     kuyrukDurumunuBildir();

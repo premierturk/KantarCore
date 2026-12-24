@@ -49,12 +49,15 @@
                     </tbody>
                 </table>
             </div>
-            <div class="small text-muted">Yalnız sunucunun kalıcı olarak reddettiği (iş kuralı) kayıtlar arşivlenebilir; bağlantı,
-                oturum, hız sınırı, sunucu hatası ve sonucu belirsiz kayıtlar arşivlenemez.</div>
+            <div class="small text-muted">Gönderilemeyen kayıtlar (sunucunun kalıcı reddi, gönderim yetkisi doğrulanamayan ya da gönderimi
+                başarısız olan) Sistem Yönetici, Büyükşehir veya Döküm Saha İşletmeci onayı ve gerekçeyle arşivlenebilir. Sonucu belirsiz kayıtlar
+                kesin mutabakat olmadan, hız sınırı beklemesindeki kayıtlar bekleme sürerken arşivlenemez.</div>
 
             <div *ngIf="onaySatiri" class="border rounded p-2 mt-2" data-testid="kuyruk-arsiv-onay">
                 <div class="small mb-1"><b>{{ onaySatiri.plaka }}</b> {{ onaySatiri.belgeNo }} — {{ tarih(onaySatiri.tarih) }}</div>
-                <div class="small mb-1">Sunucu reddi ({{ onaySatiri.kayit?.kaliciRet?.durum }}): {{ onaySatiri.kayit?.kaliciRet?.mesaj }}</div>
+                <div class="small mb-1" data-testid="kuyruk-arsiv-neden">Neden: <b>{{ nedenMetni(onaySatiri.arsivNedeni) }}</b></div>
+                <div *ngIf="onaySatiri.kayit?.kaliciRet" class="small mb-1">Sunucu reddi ({{ onaySatiri.kayit?.kaliciRet?.durum }}): {{ onaySatiri.kayit?.kaliciRet?.mesaj }}</div>
+                <div *ngIf="!onaySatiri.kayit?.kaliciRet" class="small mb-1">Son sonuç: {{ onaySatiri.sonuc }}</div>
                 <div class="small mb-1">Onaylayan: <b>{{ onaylayanAdi }}</b></div>
                 <label class="small mb-0" for="kuyruk-arsiv-gerekce">Gerekçe (en az {{ GEREKCE_EN_AZ }} karakter)</label>
                 <textarea id="kuyruk-arsiv-gerekce" class="form-control form-control-sm" rows="2" maxlength="500" [(ngModel)]="gerekce"
@@ -77,7 +80,7 @@
                 <table class="table table-sm table-bordered mb-1 small kc-tablo">
                     <colgroup><col style="width: 128px"><col style="width: 100px"><col style="width: 120px"><col style="width: 128px"><col><col style="width: 110px"><col></colgroup>
                     <thead>
-                        <tr><th>Arşiv Tarihi</th><th>Plaka</th><th>Belge No</th><th>İşlem Tarihi</th><th>Sunucu Reddi</th><th>Onaylayan</th><th>Gerekçe</th></tr>
+                        <tr><th>Arşiv Tarihi</th><th>Plaka</th><th>Belge No</th><th>İşlem Tarihi</th><th>Neden</th><th>Onaylayan</th><th>Gerekçe</th></tr>
                     </thead>
                     <tbody>
                         <tr *ngFor="let a of arsivKayitlari" data-testid="kuyruk-arsiv-satir">
@@ -85,7 +88,7 @@
                             <td>{{ a.plaka }}</td>
                             <td>{{ a.belgeNo }}</td>
                             <td class="text-nowrap">{{ tarih(a.islemTarihi) }}</td>
-                            <td class="kc-sonuc">{{ a.ret?.durum }}: {{ a.ret?.mesaj }}</td>
+                            <td class="kc-sonuc">{{ a.arsivNedeniMetni || 'Sunucu kalıcı olarak reddetti' }}<span *ngIf="a.ret">: {{ a.ret?.durum }} {{ a.ret?.mesaj }}</span><span *ngIf="!a.ret && a.sonGonderimSonucu">: {{ a.sonGonderimSonucu }}</span></td>
                             <td>{{ a.onaylayan?.kullaniciAdi }}</td>
                             <td class="kc-sonuc">{{ a.gerekce }}</td>
                         </tr>

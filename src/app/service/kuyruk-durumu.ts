@@ -65,10 +65,75 @@ export function kaliciRetBilgisi(durum: number | undefined, sunucuMesaji: string
   return { durum, mesaj, zaman: new Date().toISOString() };
 }
 
-/** Arşivlenebilir mi: son gönderimi kalıcı iş kuralı reddi almış kayıt (yeni ve önceki sürüm). */
-export function arsivlenebilir(kayit: any): boolean {
+/** İG-K26: kuyruk kaydının gönderim denemesi (durum: HTTP durumu; yanıt yoksa null). */
+export interface KuyrukGecmisi {
+  zaman: string;
+  durum: number | null;
+  sonuc: string;
+}
+
+export const GECMIS_EN_COK = 20;
+
+/** Deneme geçmişine ekler (en yeni sonda, en çok GECMIS_EN_COK); kayıt nesnesini değiştirir. */
+export function gecmisEkle(kayit: any, durum: number | null | undefined, sonuc: string | undefined) {
+  if (!kayit) return;
+  const gecmis: KuyrukGecmisi[] = Array.isArray(kayit.gecmis) ? kayit.gecmis : [];
+  gecmis.push({ zaman: new Date().toISOString(), durum: durum ?? null, sonuc: sonuc ?? '' });
+  kayit.gecmis = gecmis.slice(-GECMIS_EN_COK);
+}
+
+function kaliciRetGecerli(kayit: any): boolean {
   const r = kayit?.kaliciRet;
   return !!r && KALICI_RET_DURUMLARI.includes(r.durum) && typeof r.mesaj === 'string' && !!r.mesaj.trim();
+}
+
+/**
+ * İG-K26 / İG-K18: arşivleme nedeni; arşivlenemiyorsa null.
+ *  - kaliciRet: sunucunun kalıcı iş kuralı reddi (İG-K18).
+ *  - yetkiDogrulanamadi: bu oturumda gönderim yetkisi doğrulanamayan kayıt (kaydı oluşturan kullanıcı giriş yapmıyor vb.).
+ *  - gonderilemedi: en az bir gönderim denemesi başarısız olmuş kayıt (önceki sürüm aktarımı dahil); son denemesi hız sınırına
+ *    (429) takılan ya da beklemesi süren kayıt (İG-K24, kendiliğinden yeniden denenir) arşivlenmez.
+ * Sonucu belirsiz kayıt kesin mutabakat olmadan hiçbir nedenle arşivlenmez (kesin eşleşme bulunursa kayıt zaten kuyruktan çıkar).
+ */
+export type ArsivNedeni = 'kaliciRet' | 'yetkiDogrulanamadi' | 'gonderilemedi';
+
+export function arsivNedeni(kayit: any): ArsivNedeni | null {
+  if (!kayit) return null;
+  if (kayit.v === 2 && kayit.belirsiz) return null;
+  if (kaliciRetGecerli(kayit)) return 'kaliciRet';
+  if (kayit.v === 2 && kayit.yetkiDogrulanamadi) return 'yetkiDogrulanamadi';
+  const denendi = kayit.v === 2
+    ? (Array.isArray(kayit.gecmis) && kayit.gecmis.length > 0) || !!kayit.sunucuYaniti
+    : (Array.isArray(kayit.gecmis) && kayit.gecmis.length > 0) || !!(kayit.data?.sonuc ?? kayit.sonuc);
+  // Son denemesi hız sınırına (429) takılan kayıt kendiliğinden yeniden denenir (İG-K24); "gönderilemedi" sayılmaz.
+  const son = Array.isArray(kayit.gecmis) && kayit.gecmis.length > 0 ? kayit.gecmis[kayit.gecmis.length - 1] : null;
+  if (denendi && !beklemede(kayit) && son?.durum !== 429) return 'gonderilemedi';
+  return null;
+}
+
+export const ARSIV_NEDENI_METNI: Record<ArsivNedeni, string> = {
+  kaliciRet: 'Sunucu kalıcı olarak reddetti',
+  yetkiDogrulanamadi: 'Gönderim yetkisi doğrulanamadı',
+  gonderilemedi: 'Gönderilemedi',
+};
+
+/** Arşivlenebilir mi (İG-K26). */
+export function arsivlenebilir(kayit: any): boolean {
+  return arsivNedeni(kayit) !== null;
+}
+
+/** Rollerden biri bütün alanlara yetkili mi (Sistem Yönetici, Büyükşehir; sunucu DokumSahaKapsami.TumAlanlar). */
+export function tumAlanRolu(roller: any): boolean {
+  return Array.isArray(roller) && roller.some((r) => TUM_ALAN_ROLLERI.includes(r));
+}
+
+/** İG-K27: alan bu oturumda yetkili mi (tüm-alan rolü, oturumdaki sabit alan ya da sunucunun bildirdiği yetkili alanlar). */
+export function alanYetkili(alan: any, oturum: any): boolean {
+  if (!alan || !oturum) return false;
+  const roller: string[] = Array.isArray(oturum.roller) ? oturum.roller : [];
+  if (roller.some((r) => TUM_ALAN_ROLLERI.includes(r))) return true;
+  if (kimlikEsit(alan, oturum.depolamaAlanId)) return true;
+  return Array.isArray(oturum.yetkiliAlanlar) && oturum.yetkiliAlanlar.some((a: any) => kimlikEsit(a, alan));
 }
 
 /**
@@ -77,8 +142,8 @@ export function arsivlenebilir(kayit: any): boolean {
  * Yeniden girişten sonra (401 sonrası ya da başka giriş) kayıt yalnız aynı kullanıcı ve kaydın depolama alanı bu oturumda
  * doğrulanabiliyorsa gönderilir; aksi halde gönderilmez, kuyrukta "yetki doğrulanamadı" olarak bekler (otomatik gönderim yok;
  * kaydı oluşturan kullanıcı yeniden giriş yapınca gönderilir). Karar her gönderimde güncel oturumla yeniden verilir.
- * İstemcinin bildiği saha kapsamı yalnız oturumdakidir (sunucu DokumSahaKapsami): Sistem Yönetici / Büyükşehir bütün alanlar;
- * kullanıcıya sabit atanmış alan. Döküm Saha İşletmeci'nin işletmeci alanları oturumda yoktur (doğrulanamaz).
+ * Saha kapsamı (sunucu DokumSahaKapsami): Sistem Yönetici / Büyükşehir bütün alanlar; kullanıcıya sabit atanmış alan; Döküm
+ * Saha İşletmeci'nin işletmeci alanları girişte sunucudan alınan yetkili alan listesinden (İG-K27, GET oturum/yetkili-alanlar).
  * Sunucu her istekte kapsamı ayrıca denetler.
  */
 export interface KuyrukKaynagi {
@@ -117,7 +182,7 @@ export function kuyrukYetkisi(kayit: any, oturum: any): KuyrukYetkisi {
   const alan = kayit?.govde?.depolamaAlanId ?? k.depolamaAlanId;
   if (kayit?.yol === 'dokum') {
     if (!alan) return { ok: false, neden: 'Yetki doğrulanamadı: kaydın depolama alanı bilinmiyor.' };
-    if (!roller.some((r) => TUM_ALAN_ROLLERI.includes(r)) && !kimlikEsit(alan, oturum.depolamaAlanId))
+    if (!alanYetkili(alan, oturum))
       return { ok: false, neden: 'Yetki doğrulanamadı: kaydın depolama alanı bu oturumun yetkili alanları arasında doğrulanamadı. Kayıt otomatik gönderilmez.' };
   }
   return { ok: true };

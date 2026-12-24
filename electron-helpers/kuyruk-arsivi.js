@@ -48,7 +48,11 @@ function eskiKimlik(istek) {
  */
 function ekle(event, kayit) {
   try {
-    if (!kayit || typeof kayit !== "object" || !kayit.istek || !kayit.ret || !kayit.onaylayan || !kayit.gerekce)
+    // İG-K26: kalıcı ret dışındaki nedenlerde (yetki doğrulanamadı, gönderilemedi) sunucu reddi (ret) yoktur; neden zorunludur.
+    const NEDENLER = ["kaliciRet", "yetkiDogrulanamadi", "gonderilemedi"];
+    const neden = kayit && kayit.arsivNedeni ? kayit.arsivNedeni : kayit && kayit.ret ? "kaliciRet" : null;
+    if (!kayit || typeof kayit !== "object" || !kayit.istek || !kayit.onaylayan || !kayit.gerekce || !NEDENLER.includes(neden)
+      || (neden === "kaliciRet" && !kayit.ret))
       return { ok: false, mesaj: "Arşiv kaydı eksik." };
     const arsivId = kayit.kayitTuru === "v2" && kayit.kid ? "v2-" + kayit.kid : eskiKimlik(kayit.istek);
     if (oku().kayitlar.some((x) => x && x.arsivId === arsivId)) return { ok: true, arsivId, zatenVar: true };

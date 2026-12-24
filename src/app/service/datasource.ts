@@ -10,7 +10,7 @@ import { Oturum } from './oturum';
 import { KANTAR_API_YOLU, aracGorunumu, atikCinsiGorunumu, ayniKimlik, guidMi, kimlik, raporSatiriGorunumu } from './kantar-sozlesme';
 import {
   beklemede, hizSiniriBeklemesi, kaliciRetBilgisi, kuyrukBeklemesiYaz, kuyrukDurumunuBildir, KuyrukKaynagi, kuyrukYetkisi,
-  otomatikGonderilebilir,
+  otomatikGonderilebilir, gecmisEkle, KuyrukGecmisi,
 } from './kuyruk-durumu';
 
 /** HYBSCORE api/kantar-core/v1 çağrısının sonucu. data: yanıt zarfındaki "model" (204'te null). */
@@ -37,6 +37,11 @@ export interface ApiSonuc<T = any> {
   yetkiDogrulanamadi?: boolean;
   /** İG-K23: kuyruk kaydı gönderilmedi; hız sınırı (429) beklemesi sürüyor. */
   ertelendi?: boolean;
+  /**
+   * İG-K24: döküm 429 ile kuyruğa alındı; sunucu onayı yok. Fiş basılmaz, bariyer açılmaz (normal çevrimdışı kayıttan farkı budur:
+   * çevrimdışı kayıtta istek hiç gönderilemedi ve eski çevrimdışı akış sürer).
+   */
+  sunucuOnayiYok?: boolean;
 }
 
 /**
@@ -98,6 +103,8 @@ export interface CevrimdisiIstek {
   /** İG-K23: 429 sonrası en erken yeniden deneme zamanı (ISO) ve 429 deneme sayısı. */
   sonrakiDeneme?: string;
   hizSiniriDeneme?: number;
+  /** İG-K26: gönderim denemelerinin geçmişi (en yeni sonda, en çok 20); arşive kayıtla birlikte girer. */
+  gecmis?: KuyrukGecmisi[];
 }
 
 const KUYRUK = 'offlineRequests';
@@ -151,6 +158,7 @@ export class DataSource {
         headers: belirtec ? { Authorization: `Bearer ${belirtec}` } : {},
         ...(s.zamanAsimi ? { timeout: s.zamanAsimi } : {}),
       });
+      AppNetworkStatus.apiSonucu(true);
       const govde = resp.data;
       const model = resp.status === 204 ? null : govde && typeof govde === 'object' && 'model' in govde ? govde.model : govde;
       if (s.basariMesaji) Notiflix.Notify.success('Başarılı');
@@ -169,6 +177,8 @@ export class DataSource {
 
   private hataIsle(err: any, s: IstekSecenekleri, belirtec: string | null): ApiSonuc {
     const status = err?.response?.status;
+    // İG-K35: API erişilebilirliği (yanıt yok ya da vekil sunucu uygulamaya ulaşamadı → erişilemez).
+    AppNetworkStatus.apiSonucu(!!err?.response && ![502, 503, 504].includes(status));
     const data = err?.response?.data;
     const sunucuMesaji = data && typeof data === 'object' && typeof data.errorMessage === 'string' && data.errorMessage
       ? data.errorMessage
@@ -218,6 +228,22 @@ export class DataSource {
   oturumuSonlandir() {
     Oturum.temizle();
     this.router.navigate(['giris']);
+  }
+
+  /**
+   * İG-K27: oturumun yetkili depolama alanları (GET oturum/yetkili-alanlar, salt okunur) oturuma yazılır (aynı girişe bağlı;
+   * yeni girişte yeniden alınır). Kuyruk kaydının yeniden girişten sonra gönderim yetkisi ve arşiv onayının veri kapsamı buna
+   * göre doğrulanır. Alınamazsa (çevrimdışı, sunucu hatası) önceki bilgi kullanılmaz: oturumda yoksa yalnız oturumdaki sabit alan
+   * ve tüm-alan rolleri doğrulanır. Başarıda alan kimlikleri döner, değilse null.
+   */
+  async yetkiliAlanlariYukle(): Promise<string[] | null> {
+    const o = Oturum.get();
+    if (!o?.belirtec || AppNetworkStatus.isOffline) return null;
+    const r = await this.istek<any[]>('get', 'oturum/yetkili-alanlar', { sessiz: true });
+    if (!r.success || !Array.isArray(r.data)) return null;
+    const alanlar = r.data.map((x) => x?.depolamaAlanId).filter((x) => !!x).map(String);
+    Oturum.yetkiliAlanlariYaz(o.oturumNo, alanlar);
+    return alanlar;
   }
 
   oturumYenile(): Promise<void> {
@@ -444,9 +470,12 @@ export class DataSource {
       const bekleme = hizSiniriBeklemesi(r.retryAfter, 1);
       const sonraki = new Date(Date.now() + bekleme * 1000).toISOString();
       kuyrukBeklemesiYaz(sonraki);
+      // İG-K24: sunucu onayı alınmadan fiş basılmaz, bariyer açılmaz (sunucuOnayiYok); kayıt kuyrukta korunur.
       return this.cevrimdisiDokum(govde, kamuFis, belgeNo, kaynak, 'gonderilmedi',
-        `Sunucu yoğun (hız sınırı). Döküm yerel kuyruğa alındı; yaklaşık ${bekleme} sn sonra otomatik gönderilecek.`,
-        { sonrakiDeneme: sonraki, hizSiniriDeneme: 1, sonuc: `Hız sınırı (429): ${moment(sonraki).format('HH:mm:ss')} sonrası yeniden denenecek.` });
+        `Sunucu yoğun (hız sınırı). Döküm yerel kuyruğa alındı; yaklaşık ${bekleme} sn sonra otomatik gönderilecek. `
+        + 'Sunucu onayı olmadığı için fiş basılmadı ve bariyer açılmadı; kayıt gönderildikten sonra fiş listeden yazdırılabilir.',
+        { sonrakiDeneme: sonraki, hizSiniriDeneme: 1, sonuc: `Hız sınırı (429): ${moment(sonraki).format('HH:mm:ss')} sonrası yeniden denenecek.`,
+          sunucuOnayiYok: true });
     }
     const tur = await this.dokumHataTuru(r, baslangic);
     if (tur === 'ret') {
@@ -597,6 +626,8 @@ export class DataSource {
       }
       liste[i].sonuc = mesaj;
       if (liste[i].gorunum) liste[i].gorunum.sonuc = mesaj;
+      // İG-K26: deneme geçmişi (gönderim yapılmayan yetki / bekleme sonucu deneme sayılmaz).
+      if (!sonuc?.yetkiDogrulanamadi && !sonuc?.ertelendi) gecmisEkle(liste[i], sonuc?.status ?? null, mesaj);
       // Sunucu HTTP yanıtı verdi (ret vb.): sunucu dönüş yoklaması bu kaydı yeniden denemez (pencere tekrar tekrar açılmasın);
       // mevcut tetikler (çevrimiçi olayı, giriş, açılış) aynen sürer.
       if (sunucuYaniti) liste[i].sunucuYaniti = true;
@@ -764,7 +795,7 @@ export class DataSource {
    * yerel "Tekrarlayan Geçiş" denetimi yapılmaz (kayıt sunucuya gönderilmeye çalışıldı; kural sunucuda uygulanır).
    */
   private cevrimdisiDokum(govde: any, kamuFis: boolean, belgeNo: string, kaynak: KuyrukKaynagi | null, neden?: 'gonderilmedi' | 'belirsiz',
-    bildirim?: string, ek?: { sonrakiDeneme?: string; hizSiniriDeneme?: number; sonuc?: string }): ApiSonuc {
+    bildirim?: string, ek?: { sonrakiDeneme?: string; hizSiniriDeneme?: number; sonuc?: string; sunucuOnayiYok?: boolean }): ApiSonuc {
     try {
       govde = { ...govde, cevrimdisi: true };
       const arac = (this.onbellekOku<{ liste: any[] }>('arac')?.liste ?? [])
@@ -817,7 +848,8 @@ export class DataSource {
       const sonuc = belirsiz ? BELIRSIZ_SONUC : ek?.sonuc ?? 'Sunucuya Gönderilemedi';
       const kid = DataSource.yeniKid();
       // Izgara satırı: tarih ISO, kayıt kimliği yok (yerel kayıt), çevrimdışı işareti.
-      const gorunum = { ...fisData, IslemTarihi: govde.islemZamani, KamuFis: kamuFis, isOffline: true, sonuc, kid, ...(belirsiz ? { belirsiz: true } : {}) };
+      const gorunum = { ...fisData, IslemTarihi: govde.islemZamani, KamuFis: kamuFis, isOffline: true, sonuc, kid, ...(belirsiz ? { belirsiz: true } : {}),
+        ...(ek?.sunucuOnayiYok ? { sunucuOnayiYok: true } : {}) };
       const kayit: CevrimdisiIstek = {
         v: 2, kid, yontem: 'POST', yol: 'dokum', govde, gorunum, sonuc, ...(belirsiz ? { belirsiz: true } : {}),
         // İG-K23: sahip, alan bilgisi ve 429 beklemesi kaydın üst düzeyinde (gönderilen gövdeye girmez).
@@ -836,8 +868,8 @@ export class DataSource {
           { timeout: 20000, clickToClose: true, messageMaxLength: 600, width: '440px' });
       else
         Notiflix.Notify.warning(bildirim ?? 'Sunucuya ulaşılamadı. Döküm yerel kuyruğa alındı; sunucuya ulaşılınca otomatik gönderilecek.',
-          { timeout: 10000, clickToClose: true, messageMaxLength: 400, width: '400px' });
-      return { success: true, data: fisData, cevrimdisi: true, belirsiz };
+          { timeout: ek?.sunucuOnayiYok ? 20000 : 10000, clickToClose: true, messageMaxLength: 500, width: '420px' });
+      return { success: true, data: fisData, cevrimdisi: true, belirsiz, ...(ek?.sunucuOnayiYok ? { sunucuOnayiYok: true } : {}) };
     } catch (error) {
       Notiflix.Notify.failure(String(error));
       return { success: false, kuyrukHatasi: !!neden };

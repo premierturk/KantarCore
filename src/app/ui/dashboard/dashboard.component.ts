@@ -1151,6 +1151,11 @@ export class DashboardComponent implements OnInit {
     if (data == null) return;
     else if (data.KamuFis === true) return;
     else if (data.belirsiz) return;
+    // İG-K24: sunucu onayı olmayan (429 ile kuyruğa alınmış) kayıtta fiş yok; gönderildikten sonra sunucu kaydı yazdırılır.
+    else if (data.sunucuOnayiYok) {
+      Notiflix.Notify.info('Kayıt henüz sunucu tarafından onaylanmadı; fiş, kayıt gönderildikten sonra yazdırılabilir.');
+      return;
+    }
 
     var print = {
       KantarAdi: JSON.parse(window.localStorage.getItem('kantarConfig'))
@@ -1502,7 +1507,8 @@ export class DashboardComponent implements OnInit {
         Notiflix.Notify.info('Bu döküm daha önce kaydedilmiş; kayıtlı fiş kullanıldı.');
       }
       // Sonucu belirsiz dökümde fiş basılmaz (kaydedilmiş gibi fiş yok); kontrol sonrası bulunan fiş yazdırılabilir.
-      if (result.success && !result.belirsiz && !kamuFis && !(result.data && result.data.kamuFis === true)) {
+      // İG-K24: 429 ile kuyruğa alınan dökümde sunucu onayı yoktur: fiş basılmaz, bariyer açılmaz.
+      if (result.success && !result.belirsiz && !result.sunucuOnayiYok && !kamuFis && !(result.data && result.data.kamuFis === true)) {
         this.responseToPrint(
           result.cevrimdisi
             ? result.data
@@ -1522,7 +1528,7 @@ export class DashboardComponent implements OnInit {
 
         // İG-K23 (2): sonucu belirsiz dökümde bariyer otomatik açılmaz (kayıt sunucuda oluşmamış olabilir; CG-IST-1 kesin mükerrerlik
         // koruması canlı geçiş engelidir). Normal çevrimdışı (gönderilmediği kesin) kayıtta mevcut davranış sürer.
-        if (this._electronService.ipcRenderer && !result.belirsiz) {
+        if (this._electronService.ipcRenderer && !result.belirsiz && !result.sunucuOnayiYok) {
           this._electronService.ipcRenderer.send('bariyer');
         }
         console.log(`Kamera length : ${this.kantarConfig.cameras.length}`);

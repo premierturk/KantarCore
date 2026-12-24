@@ -15,8 +15,12 @@ export class NavBarComponent implements OnDestroy {
     return this.ds.logoAdresi();
   }
 
-  /** Üst çubuk göstergeleri (yalnız okuma): bağlantı durumu ve çevrimdışı kuyruk sayıları. */
+  /**
+   * Üst çubuk göstergeleri (yalnız okuma): internet bağlantısı ve API erişilebilirliği ayrı (İG-K35), çevrimdışı kuyruk sayıları.
+   * api: true erişilebilir, false erişilemiyor, null henüz denetlenmedi.
+   */
   public cevrimdisi = AppNetworkStatus.isOffline;
+  public api: boolean | null = AppNetworkStatus.apiErisilebilir;
   public kuyruk: KuyrukSayilari = kuyrukSayilari();
   private zamanlayici: any;
 
@@ -26,9 +30,10 @@ export class NavBarComponent implements OnDestroy {
       this.zamanlayici = setInterval(() => {
         const k = kuyrukSayilari();
         const c = AppNetworkStatus.isOffline;
-        if (c !== this.cevrimdisi || k.toplam !== this.kuyruk.toplam || k.belirsiz !== this.kuyruk.belirsiz
+        const a = AppNetworkStatus.apiErisilebilir;
+        if (c !== this.cevrimdisi || a !== this.api || k.toplam !== this.kuyruk.toplam || k.belirsiz !== this.kuyruk.belirsiz
           || k.yetkiDogrulanamadi !== this.kuyruk.yetkiDogrulanamadi)
-          this.zone.run(() => { this.cevrimdisi = c; this.kuyruk = k; });
+          this.zone.run(() => { this.cevrimdisi = c; this.api = a; this.kuyruk = k; });
       }, 1000);
     });
   }
