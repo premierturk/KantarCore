@@ -11,8 +11,6 @@ import { UpdateModalComponent } from './ui/update-modal/update-modal.component';
 import { OfflineRequestsComponent } from './ui/offline-requests/offline-requests.component';
 import { DashboardComponent } from './ui/dashboard/dashboard.component';
 import { AppNetworkStatus } from './network-status';
-import { enableProdMode, isDevMode } from '@angular/core';
-import { environment } from 'src/environments/environment';
 import { Oturum } from './service/oturum';
 import { kuyrukDurumunuBildir, kuyrukSayilari, otomatikGonderilebilir, yetkiDurumlariniIsle } from './service/kuyruk-durumu';
 import { DataSource } from './service/datasource';
@@ -186,9 +184,7 @@ export class AppComponent implements OnInit {
 
   ngOnInit() {
 
-    if (environment.production) {
-      enableProdMode();
-    }
+    // Üretim kipi main.ts'te önyüklemeden önce açılır (Y1): burada açılması, kurucuda oluşan servisler yüzünden geç kalıyordu.
 
 
     ESKI_ONBELLEK.forEach((k) => window.localStorage.removeItem(k));
