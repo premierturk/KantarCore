@@ -25,6 +25,9 @@ import { gecmisEkle, KaliciRet, kaliciRetBilgisi, kuyrukDurumunuBildir } from '.
  *  - yalnız 200 yanıtında kayıt kuyruktan çıkar (önceki sürümün kuralı; sunucu çevrimdışı yeniden gönderimi tanırsa önceki fişi
  *    200 ile döner). Ret ve hata yanıtında kayıt sunucu mesajıyla kuyrukta kalır; bağlantı, oturum (401) ya da hız
  *    sınırı (429) hatasında gönderim durur. Kayıt hiçbir durumda otomatik silinmez.
+ *  - KK-GUID-1 (2026-12-24): sonucu belirsiz kayıt (istek gitti ama yanıt alınamadı, 5xx ya da 200 dışı başarı yanıtı; sunucuda
+ *    işlenmiş olabilir) "eskiBelirsiz" işaretlenir ve bir daha ne otomatik ne de toplu "Eski Kayıtları Gönder" ile gönderilir;
+ *    kuyrukta mesajıyla kalır (silinmez). 401 / 429 ve 4xx ret belirsiz değildir (sunucu işlemedi).
  * Eski masaüstü girişi açık yeni kantar oturumunu kapattığı için (aynı oturum grubu) boşaltma her zaman yeni girişten önce
  * yapılır. Belirteç yalnız bellektedir; kaydedilmez, loga yazılmaz.
  */
@@ -60,6 +63,17 @@ export class EskiKuyruk {
   });
   private calisiyor: Promise<EskiKuyrukSonucu> | null = null;
 
+  static readonly BELIRSIZ = 'Sonuç belirsiz: sunucuda işlenmiş olabilir; otomatik gönderilmez.';
+
+  /**
+   * İstek gitti ama sonucu bilinmiyor mu: yanıt yok (bağlantı koptu / zaman aşımı) ya da 5xx. Bağlantı kurulamadan düşen istek de
+   * yanıtsızdır ve ayırt edilemez; güvenli taraf belirsiz saymaktır. 401 / 429 ve 4xx sunucunun işlemediği yanıtlardır.
+   */
+  static belirsizMi(err: any): boolean {
+    const status = err?.response?.status;
+    return !err?.response || (typeof status === 'number' && status >= 500);
+  }
+
   constructor(private kantarConfig: KantarConfig) { }
 
   /** Önceki sürümün kaydı mı (yeni kayıtlar v: 2 taşır). */
@@ -81,9 +95,17 @@ export class EskiKuyruk {
     return this.kuyruk().filter(EskiKuyruk.eskiMi).length;
   }
 
-  /** Bu girişte eski kuyruk gönderilecek mi (B1: otomatik uygulama oturumu başına bir kez; sonrası yalnız operatör isteğiyle). */
+  /** Gönderilebilecek önceki sürüm kaydı sayısı (sonucu belirsiz olanlar hariç, KK-GUID-1). */
+  gonderilebilir(): number {
+    return this.kuyruk().filter((x) => EskiKuyruk.eskiMi(x) && !x.eskiBelirsiz).length;
+  }
+
+  /**
+   * Bu girişte eski kuyruk gönderilecek mi (B1: otomatik uygulama oturumu başına bir kez; sonrası yalnız operatör isteğiyle).
+   * Yalnız belirsiz kayıt kaldıysa eski giriş (diğer oturumları kapatan sp_Login) yapılmaz.
+   */
   girisDenemesi(): EskiKuyrukDenemesi {
-    if (this.sayi() === 0) return null;
+    if (this.gonderilebilir() === 0) return null;
     if (EskiKuyruk.bayrak(ELLE_ISTENDI)) return 'elle';
     return EskiKuyruk.bayrak(OTOMATIK_DENENDI) ? null : 'otomatik';
   }
@@ -120,8 +142,9 @@ export class EskiKuyruk {
   }
 
   private async calistir(kullaniciAdi: string, parola: string): Promise<EskiKuyrukSonucu> {
-    const eskiler = this.kuyruk().filter(EskiKuyruk.eskiMi);
-    if (eskiler.length === 0 || AppNetworkStatus.isOffline) return { gonderilen: 0, kalan: eskiler.length };
+    // Sonucu belirsiz önceki sürüm kaydı yeniden gönderilmez (KK-GUID-1); kuyrukta kalır, kalan sayısına girer.
+    const eskiler = this.kuyruk().filter((x) => EskiKuyruk.eskiMi(x) && !x.eskiBelirsiz);
+    if (eskiler.length === 0 || AppNetworkStatus.isOffline) return { gonderilen: 0, kalan: this.sayi() };
 
     const kok = String(this.kantarConfig.serviceUrl ?? '').replace(/\/+$/, '');
     let belirtec: string;
@@ -158,12 +181,15 @@ export class EskiKuyruk {
           this.guncelle(anahtar, 'sil');
           gonderilen++;
         } else {
-          this.guncelle(anahtar, null, `Sunucu yanıtı: ${resp.status}`, null, resp.status);
+          // 200 dışı başarı yanıtı: sunucuda işlenmiş olabilir.
+          this.guncelle(anahtar, null, `Sunucu yanıtı: ${resp.status}. ${EskiKuyruk.BELIRSIZ}`, null, resp.status, true);
         }
       } catch (err) {
         const status = err?.response?.status;
+        const belirsiz = EskiKuyruk.belirsizMi(err);
         // İG-K18: sunucunun kendi mesajıyla verdiği kalıcı iş kuralı reddi (eski uçlar: 400 + metin gövde) kayda işaretlenir.
-        this.guncelle(anahtar, null, EskiKuyruk.mesaj(err), kaliciRetBilgisi(status, EskiKuyruk.sunucuMesaji(err)), status ?? null);
+        this.guncelle(anahtar, null, belirsiz ? `${EskiKuyruk.mesaj(err)} ${EskiKuyruk.BELIRSIZ}` : EskiKuyruk.mesaj(err),
+          kaliciRetBilgisi(status, EskiKuyruk.sunucuMesaji(err)), status ?? null, belirsiz);
         if (!err?.response || status === 401 || status === 429) {
           hata = !err?.response
             ? 'Sunucuya ulaşılamadı; önceki sürüm kayıtlarının gönderimi durdu.'
@@ -179,7 +205,8 @@ export class EskiKuyruk {
    * Kaydı kuyrukta bulur (içerikle; yeni kayıtların sırası korunur) ve siler ya da sonuç mesajını yazar. Kalıcı ret işareti
    * (kaliciRet, İG-K18) kaydın üst düzeyindedir (gönderilen "data" gövdesine girmez); başka her sonuçta kaldırılır.
    */
-  private guncelle(anahtar: string, islem: 'sil' | null, mesaj?: string, kaliciRet: KaliciRet | null = null, durum: number | null = null) {
+  private guncelle(anahtar: string, islem: 'sil' | null, mesaj?: string, kaliciRet: KaliciRet | null = null, durum: number | null = null,
+    belirsiz = false) {
     const liste = this.kuyruk();
     const i = liste.findIndex((x) => EskiKuyruk.eskiMi(x) && JSON.stringify(x) === anahtar);
     if (i < 0) return;
@@ -191,6 +218,8 @@ export class EskiKuyruk {
       }
       if (kaliciRet) liste[i].kaliciRet = kaliciRet;
       else delete liste[i].kaliciRet;
+      // KK-GUID-1: işaret kaydın üst düzeyindedir (gönderilen "data" gövdesine girmez) ve geri alınmaz.
+      if (belirsiz) liste[i].eskiBelirsiz = true;
       // İG-K26: deneme geçmişi (kaydın üst düzeyinde; gönderilen "data" gövdesine girmez).
       gecmisEkle(liste[i], durum, mesaj);
     }

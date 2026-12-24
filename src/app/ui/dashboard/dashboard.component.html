@@ -5,8 +5,10 @@
     <div class="alert alert-warning py-1 px-2 mb-1" *ngIf="eskiKuyrukSayisi > 0">
       Önceki sürümden kalan {{ eskiKuyrukSayisi }} çevrimdışı kayıt sunucuya gönderilemedi. Kayıtlar silinmedi ve listede
       görünür. Yeni dökümler kaydedilebilir.
-      <button class="btn btn-sm btn-warning py-0 ml-2" (click)="eskiKayitlariGonder()" data-testid="eski-kayitlari-gonder">
-        Eski Kayıtları Gönder</button>
+      <span *ngIf="eskiBelirsizSayisi > 0" data-testid="eski-belirsiz">{{ eskiBelirsizSayisi }} kaydın sonucu belirsiz (sunucuda
+        işlenmiş olabilir); bu kayıtlar yeniden gönderilmez.</span>
+      <button *ngIf="eskiKuyrukSayisi > eskiBelirsizSayisi" class="btn btn-sm btn-warning py-0 ml-2" (click)="eskiKayitlariGonder()"
+        data-testid="eski-kayitlari-gonder">Eski Kayıtları Gönder</button>
     </div>
     <div class="row p-1">
       <div class="row col-md-6 col-sm-4">

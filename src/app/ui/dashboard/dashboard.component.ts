@@ -121,6 +121,8 @@ export class DashboardComponent implements OnInit {
    * eski uçlara gönderilir (EskiKuyruk); kaldıkça kalıcı uyarı gösterilir, yeni dökümler engellenmez.
    */
   public eskiKuyrukSayisi = 0;
+  /** Bunlardan sonucu belirsiz olanlar (KK-GUID-1: yeniden gönderilmez). */
+  public eskiBelirsizSayisi = 0;
   /** Dökümün yapıldığı depolama alanı (Guid; ayar ya da oturumdaki kullanıcı alanı). */
   public get depolamaAlanId(): string | null {
     return this.ds.depolamaAlanId();
@@ -956,6 +958,7 @@ export class DashboardComponent implements OnInit {
       // Offline kayıtların grid de sürekli gösteriminin sağlanması (dara kayıtları gösterilmez).
       const kuyruk = this.ds.kuyruk();
       this.eskiKuyrukSayisi = kuyruk.filter((x) => x && x.v !== 2).length;
+      this.eskiBelirsizSayisi = kuyruk.filter((x) => x && x.v !== 2 && x.eskiBelirsiz).length;
       kuyruk.forEach((element) => {
         const satir = element.v === 2 ? element.gorunum : element.data;
         if (!satir) return;
