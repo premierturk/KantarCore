@@ -99,7 +99,8 @@ export type ArsivNedeni = 'kaliciRet' | 'yetkiDogrulanamadi' | 'gonderilemedi';
 
 export function arsivNedeni(kayit: any): ArsivNedeni | null {
   if (!kayit) return null;
-  if (kayit.v === 2 && kayit.belirsiz) return null;
+  // Sonucu belirsiz: yeni kayıtta "belirsiz", önceki sürüm kaydında köprünün koyduğu "eskiBelirsiz" (KK-GUID-1).
+  if ((kayit.v === 2 && kayit.belirsiz) || kayit.eskiBelirsiz) return null;
   if (kaliciRetGecerli(kayit)) return 'kaliciRet';
   if (kayit.v === 2 && kayit.yetkiDogrulanamadi) return 'yetkiDogrulanamadi';
   const denendi = kayit.v === 2
